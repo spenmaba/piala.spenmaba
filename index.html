@@ -114,7 +114,7 @@
       <!-- Navigation Menu -->
       <nav id="sidebar-nav" class="hidden lg:flex flex-col p-3 gap-1 overflow-y-auto max-h-[calc(100vh-170px)]"></nav>
 
-      <!-- Mini Music Player (Upload MP3/WAV Lokal) -->
+      <!-- Mini Music Player (Sinkron Admin -> Umum) -->
       <div class="p-3 border-t border-slate-800/80 mt-auto">
         <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-3 space-y-2">
           <div class="flex items-center justify-between gap-2">
@@ -124,13 +124,18 @@
               </div>
               <div class="min-w-0">
                 <p id="music-title" class="text-[11px] font-bold text-white truncate">Belum ada musik</p>
-                <p id="music-status" class="text-[9px] text-slate-400">Upload file MP3/WAV</p>
+                <p id="music-status" class="text-[9px] text-slate-400">Menunggu musik Admin</p>
               </div>
             </div>
-            <label id="music-upload-btn" class="hidden cursor-pointer px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-amber-300 shrink-0" title="Pilih file musik (Khusus Admin)">
-              <i class="fa-solid fa-upload mr-1"></i>File
-              <input id="music-file-input" type="file" accept="audio/*" class="hidden" onchange="loadLocalMusic(event)" />
-            </label>
+            <div class="flex items-center gap-1 shrink-0">
+              <label id="music-upload-btn" class="hidden cursor-pointer px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-amber-300" title="Pilih file musik (Khusus Admin)">
+                <i class="fa-solid fa-upload mr-1"></i>File
+                <input id="music-file-input" type="file" accept="audio/*" class="hidden" onchange="loadLocalMusic(event)" />
+              </label>
+              <button id="music-clear-btn" onclick="clearAdminMusic()" class="hidden px-1.5 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600/35 text-[10px] font-bold text-rose-300" title="Hapus musik aktif (Khusus Admin)">
+                <i class="fa-solid fa-trash"></i>
+              </button>
+            </div>
           </div>
           <audio id="bg-music-player" loop class="hidden"></audio>
           <div class="flex items-center gap-2">
@@ -189,6 +194,8 @@
     const DEFAULT_SUPABASE_ANON_KEY = '';
     const SB_CONFIG_STORAGE_KEY = 'spenmamba_sb_config_v1';
     const LOCAL_STATE_BACKUP_KEY = 'spenmamba_local_state_v1';
+    const MUSIC_META_STORAGE_KEY = 'spenmamba_music_meta_v1';
+    const MUSIC_BUCKET = 'spenmaba-media';
 
     // =========================================================================
     // STATE, HELPERS & LOGIN
@@ -218,6 +225,12 @@
     const state = {
       activeEvent: 'Clasmeet Semester 1 TP.2026/2027',
       archives: [],
+      music: {
+        title: '',
+        url: '',
+        storagePath: '',
+        updatedAt: ''
+      },
       settings: {
         theme: 'default',
         logoUrl: '',
@@ -271,6 +284,7 @@
     let sbIsPulling = false;
     let sbStatus = 'offline';
     const SB_ROW_ID = 'main';
+    let hasUserAudioUnlock = false;
 
     function saveLocalStateBackup() {
       try {
@@ -376,6 +390,9 @@
       if (payload.settings && typeof payload.settings.introVideoUrl === 'string' && payload.settings.introVideoUrl.startsWith('blob:')) {
         payload.settings.introVideoUrl = '';
       }
+      if (payload.music && typeof payload.music.url === 'string' && payload.music.url.startsWith('blob:')) {
+        payload.music.url = '';
+      }
       return payload;
     }
 
@@ -390,6 +407,7 @@
       const savedIntroUrl = state.settings?.introVideoUrl || '';
       const savedIntroName = state.settings?.introVideoName || '';
       const savedIntroPath = state.settings?.introVideoStoragePath || '';
+      const prevMusic = state.music ? { ...state.music } : { title: '', url: '', storagePath: '', updatedAt: '' };
       Object.assign(state, payload);
       if (!state.settings) state.settings = {};
       if (!state.settings.supabaseUrl && savedUrl) state.settings.supabaseUrl = savedUrl;
@@ -406,12 +424,21 @@
       if (!state.settings.introVideoUrl && prevIntroUrl) state.settings.introVideoUrl = prevIntroUrl;
       if (!state.settings.introVideoName && prevIntroName) state.settings.introVideoName = prevIntroName;
       if (!state.settings.introVideoStoragePath && prevIntroPath) state.settings.introVideoStoragePath = prevIntroPath;
+
+      if (!state.music || (!state.music.url && prevMusic.url && !prevMusic.url.startsWith('blob:'))) {
+        state.music = prevMusic;
+      }
+      if (state.music && state.music.url && !state.music.url.startsWith('blob:')) {
+        saveMusicMetaToStorage();
+      }
+
       state.currentUser = curUser ? (state.users.find(u => u.id === curUser.id) || curUser) : null;
       state.currentRole = curRole;
       if (updatedAt) {
         state.settings.lastSyncAt = new Date(updatedAt).toLocaleString('id-ID');
       }
       saveLocalStateBackup();
+      syncMusicPlayerFromState(true);
     }
 
     async function pullStateFromSupabase(showErrorToast = false) {
@@ -1962,40 +1989,170 @@
     }
 
     // =========================================================================
-    // MINI MUSIC PLAYER (LOKAL MP3/WAV)
+    // MINI MUSIC PLAYER (SINKRON ADMIN -> UMUM VIA SUPABASE STORAGE & REALTIME)
     // =========================================================================
     let musicObjectUrl = null;
-    function loadLocalMusic(event) {
+
+    function saveMusicMetaToStorage() {
+      try {
+        const m = state.music || {};
+        localStorage.setItem(MUSIC_META_STORAGE_KEY, JSON.stringify({
+          title: m.title || '',
+          url: (m.url && !m.url.startsWith('blob:')) ? m.url : '',
+          storagePath: m.storagePath || '',
+          updatedAt: m.updatedAt || ''
+        }));
+      } catch (e) {}
+    }
+
+    function loadMusicMetaFromStorage() {
+      try {
+        const raw = localStorage.getItem(MUSIC_META_STORAGE_KEY);
+        if (!raw) return;
+        const meta = JSON.parse(raw);
+        if (!state.music) state.music = { title: '', url: '', storagePath: '', updatedAt: '' };
+        if (!state.music.url && meta.url) state.music.url = meta.url;
+        if (!state.music.title && meta.title) state.music.title = meta.title;
+        if (!state.music.storagePath && meta.storagePath) state.music.storagePath = meta.storagePath;
+        if (!state.music.updatedAt && meta.updatedAt) state.music.updatedAt = meta.updatedAt;
+      } catch (e) {}
+    }
+
+    async function uploadMusicToSupabaseStorage(file) {
+      const client = sbClient || initSupabaseClient();
+      if (!client) return null;
+      const safeName = (file.name || 'track.mp3').replace(/[^a-zA-Z0-9._-]/g, '_');
+      const path = `music/${Date.now()}-${safeName}`;
+      const { error } = await client.storage
+        .from(MUSIC_BUCKET)
+        .upload(path, file, { upsert: true, contentType: file.type || 'audio/mpeg' });
+      if (error) {
+        console.warn('Upload musik ke Storage gagal:', error.message);
+        return null;
+      }
+      const { data } = client.storage.from(MUSIC_BUCKET).getPublicUrl(path);
+      return { publicUrl: data?.publicUrl || '', path };
+    }
+
+    function syncMusicPlayerFromState(autoPlayIfUnlocked = true) {
+      const audio = document.getElementById('bg-music-player');
+      const titleEl = document.getElementById('music-title');
+      const statusEl = document.getElementById('music-status');
+      const playBtn = document.getElementById('music-play-btn');
+      const clearBtn = document.getElementById('music-clear-btn');
+      if (!audio || !titleEl || !statusEl || !playBtn) return;
+
+      const m = state.music || {};
+      if (clearBtn) {
+        if (state.currentRole === 'admin' && m.url) clearBtn.classList.remove('hidden');
+        else clearBtn.classList.add('hidden');
+      }
+
+      if (!m.url) {
+        titleEl.textContent = 'Belum ada musik';
+        statusEl.textContent = state.currentRole === 'admin' ? 'Upload file MP3/WAV' : 'Menunggu musik Admin';
+        playBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+        return;
+      }
+
+      titleEl.textContent = m.title || 'Musik Admin';
+      const volInput = document.getElementById('music-volume');
+      if (volInput) audio.volume = parseFloat(volInput.value || '0.5');
+
+      if (audio.src !== m.url) {
+        audio.src = m.url;
+        audio.load();
+      }
+
+      if (autoPlayIfUnlocked && hasUserAudioUnlock) {
+        audio.play().then(() => {
+          playBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+          statusEl.textContent = 'Sinkron Admin • Diputar';
+        }).catch(() => {
+          statusEl.textContent = 'Klik Play untuk memutar';
+        });
+      } else if (!audio.paused) {
+        playBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+        statusEl.textContent = 'Sedang diputar';
+      } else {
+        playBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+        statusEl.textContent = 'Siap diputar (Sinkron)';
+      }
+    }
+
+    async function loadLocalMusic(event) {
       if (state.currentRole !== 'admin') {
         return showToast('Hanya Admin yang dapat meng-upload musik.', 'error');
       }
       const file = event.target.files && event.target.files[0];
       if (!file) return;
-      const audio = document.getElementById('bg-music-player');
+
       if (musicObjectUrl) URL.revokeObjectURL(musicObjectUrl);
       musicObjectUrl = URL.createObjectURL(file);
-      audio.src = musicObjectUrl;
-      audio.volume = parseFloat(document.getElementById('music-volume').value || '0.5');
-      document.getElementById('music-title').textContent = file.name;
-      document.getElementById('music-status').textContent = 'Siap diputar';
-      audio.play().then(() => {
-        document.getElementById('music-play-btn').innerHTML = '<i class="fa-solid fa-pause"></i>';
-        document.getElementById('music-status').textContent = 'Sedang diputar';
-      }).catch(() => {});
-      showToast(`Musik "${file.name}" berhasil dimuat.`, 'success');
+      state.music = {
+        title: file.name,
+        url: musicObjectUrl,
+        storagePath: '',
+        updatedAt: new Date().toISOString()
+      };
+      hasUserAudioUnlock = true;
+      syncMusicPlayerFromState(true);
+      showToast(`Mengunggah "${file.name}" agar tersinkron ke Umum...`, 'info');
+
+      const uploaded = await uploadMusicToSupabaseStorage(file);
+      if (uploaded && uploaded.publicUrl) {
+        state.music = {
+          title: file.name,
+          url: uploaded.publicUrl,
+          storagePath: uploaded.path,
+          updatedAt: new Date().toISOString()
+        };
+        saveMusicMetaToStorage();
+        syncMusicPlayerFromState(true);
+        await pushStateToSupabaseNow(true);
+        showToast(`Musik "${file.name}" aktif & tersinkron ke semua pengunjung Umum!`, 'success');
+      } else {
+        saveMusicMetaToStorage();
+        schedulePushToSupabase();
+        showToast(`Musik "${file.name}" dimuat lokal (cek koneksi/bucket Supabase untuk sinkron lintas perangkat).`, 'info');
+      }
+      event.target.value = '';
+      renderAll(false);
+    }
+
+    async function clearAdminMusic() {
+      if (state.currentRole !== 'admin') return;
+      const client = sbClient || initSupabaseClient();
+      const oldPath = state.music?.storagePath;
+      if (client && oldPath) {
+        try { await client.storage.from(MUSIC_BUCKET).remove([oldPath]); } catch (e) {}
+      }
+      const audio = document.getElementById('bg-music-player');
+      if (audio) {
+        audio.pause();
+        audio.removeAttribute('src');
+        audio.load();
+      }
+      state.music = { title: '', url: '', storagePath: '', updatedAt: '' };
+      try { localStorage.removeItem(MUSIC_META_STORAGE_KEY); } catch (e) {}
+      await pushStateToSupabaseNow(false);
+      showToast('Musik aktif dihapus dari sinkronisasi Umum.', 'info');
+      renderAll(false);
     }
 
     function toggleMusicPlay() {
+      hasUserAudioUnlock = true;
       const audio = document.getElementById('bg-music-player');
       const btn = document.getElementById('music-play-btn');
       const status = document.getElementById('music-status');
-      if (!audio.src) {
-        return showToast('Silakan pilih file musik MP3/WAV terlebih dahulu.', 'error');
+      if (!audio || !audio.src) {
+        return showToast('Belum ada musik aktif yang diatur Admin.', 'error');
       }
       if (audio.paused) {
-        audio.play();
-        btn.innerHTML = '<i class="fa-solid fa-pause"></i>';
-        status.textContent = 'Sedang diputar';
+        audio.play().then(() => {
+          btn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+          status.textContent = 'Sedang diputar';
+        }).catch(() => {});
       } else {
         audio.pause();
         btn.innerHTML = '<i class="fa-solid fa-play"></i>';
@@ -2007,6 +2164,16 @@
       const audio = document.getElementById('bg-music-player');
       if (audio) audio.volume = parseFloat(val);
     }
+
+    // Unlock audio otomatis pada interaksi pertama (Umum / Siswa / Admin)
+    ['click', 'keydown'].forEach(evName => {
+      window.addEventListener(evName, () => {
+        if (!hasUserAudioUnlock) {
+          hasUserAudioUnlock = true;
+          syncMusicPlayerFromState(true);
+        }
+      }, { passive: true });
+    });
 
     // =========================================================================
     // MENUS, ROLE BOX, REGISTRASI & RENDER ALL
@@ -2757,6 +2924,7 @@ create policy "Allow anon read/write state" on public.spenmamba_state
     }
 
     function startIntroSequence() {
+      hasUserAudioUnlock = true;
       const url = (state.settings.introVideoUrl || '').trim();
       if (!url) {
         dismissIntroOverlay();
@@ -2803,6 +2971,7 @@ create policy "Allow anon read/write state" on public.spenmamba_state
     }
 
     function dismissIntroOverlay() {
+      hasUserAudioUnlock = true;
       const overlay = document.getElementById('intro-overlay');
       const mediaBox = document.getElementById('intro-media-container');
       if (!overlay || introStage === 'none') return;
@@ -2813,6 +2982,7 @@ create policy "Allow anon read/write state" on public.spenmamba_state
       setTimeout(() => {
         overlay.classList.add('hidden');
         overlay.classList.remove('flex', 'opacity-0');
+        syncMusicPlayerFromState(true);
       }, 450);
     }
 
@@ -3639,14 +3809,6 @@ create policy "Allow anon read/write state" on public.spenmamba_state
               <option value="Selesai" ${m.status === 'Selesai' ? 'selected' : ''}>Selesai</option>
             </select>
           </label>
-          <label class="block space-y-1 text-xs">
-            <span class="text-slate-400">Jadwal / Tanggal</span>
-            <input id="em-date" value="${m.date || ''}" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
-          </label>
-          <label class="block space-y-1 text-xs">
-            <span class="text-slate-400">Link Google Drive (Opsional)</span>
-            <input id="em-link" value="${m.link || ''}" placeholder="https://drive.google.com/file/d/..." class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
-          </label>
           <div class="flex justify-end gap-2 pt-2">
             <button onclick="closeModal()" class="px-3 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300">Batal</button>
             <button onclick="saveEditMatch('${m.id}')" class="px-4 py-2 rounded-xl bg-emerald-600 text-xs font-bold text-white">Simpan</button>
@@ -3661,19 +3823,18 @@ create policy "Allow anon read/write state" on public.spenmamba_state
       m.s1 = parseInt(document.getElementById('em-s1').value || '0', 10);
       m.s2 = parseInt(document.getElementById('em-s2').value || '0', 10);
       m.status = document.getElementById('em-status').value;
-      m.date = document.getElementById('em-date').value.trim();
-      m.link = document.getElementById('em-link').value.trim();
       closeModal();
-      showToast('Skor & jadwal berhasil diperbarui.', 'success');
+      showToast('Skor pertandingan diperbarui & tersinkron ke klasemen.', 'success');
       renderAll();
     }
 
     function openAddMatchModal() {
       const students = state.users.filter(u => u.role === 'student');
+      const allOpts = students.map(s => `<option value="${s.id}">${s.name} (${s.kelas})</option>`).join('');
       openModal(`
         <div class="space-y-3">
           <div class="flex items-center justify-between">
-            <h3 class="font-bold text-white">Tambah Jadwal / Fase</h3>
+            <h3 class="font-bold text-white">Tambah Jadwal / Fase Pertandingan</h3>
             <button onclick="closeModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
           </div>
           <label class="block space-y-1 text-xs">
@@ -3682,30 +3843,11 @@ create policy "Allow anon read/write state" on public.spenmamba_state
               ${state.competitions.map(c => `<option value="${c.id}">${c.name}</option>`).join('')}
             </select>
           </label>
-          <label class="block space-y-1 text-xs">
-            <span class="text-slate-400">Nama Fase</span>
-            <input id="am-title" placeholder="mis: Semifinal 1 / Grand Final" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
-          </label>
+          <input id="am-title" placeholder="Nama Fase (mis: Final / Semifinal)" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white" />
           <div class="grid grid-cols-2 gap-2 text-xs">
-            <label class="space-y-1">
-              <span class="text-slate-400">Peserta 1</span>
-              <select id="am-p1" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white">
-                <option value="BYE">BYE</option>
-                ${students.map(s => `<option value="${s.id}">${s.name}</option>`).join('')}
-              </select>
-            </label>
-            <label class="space-y-1">
-              <span class="text-slate-400">Peserta 2</span>
-              <select id="am-p2" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white">
-                <option value="BYE">BYE</option>
-                ${students.map(s => `<option value="${s.id}">${s.name}</option>`).join('')}
-              </select>
-            </label>
+            <select id="am-p1" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white">${allOpts}<option value="BYE">BYE</option></select>
+            <select id="am-p2" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white">${allOpts}<option value="BYE">BYE</option></select>
           </div>
-          <label class="block space-y-1 text-xs">
-            <span class="text-slate-400">Jadwal</span>
-            <input id="am-date" value="2026-12-25 10:00" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
-          </label>
           <div class="flex justify-end gap-2 pt-2">
             <button onclick="closeModal()" class="px-3 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300">Batal</button>
             <button onclick="saveAddMatch()" class="px-4 py-2 rounded-xl bg-emerald-600 text-xs font-bold text-white">Tambah</button>
@@ -3719,25 +3861,10 @@ create policy "Allow anon read/write state" on public.spenmamba_state
       const title = document.getElementById('am-title').value.trim() || 'Pertandingan Baru';
       const p1 = document.getElementById('am-p1').value;
       const p2 = document.getElementById('am-p2').value;
-      const date = document.getElementById('am-date').value.trim();
-      state.matches.push({ id: 'm-' + Date.now(), compId, title, p1, p2, s1: 0, s2: 0, status: 'Akan Datang', date, link: '' });
+      state.matches.push({ id: 'm-' + Date.now(), compId, title, p1, p2, s1: 0, s2: 0, status: 'Akan Datang', date: 'TBD', link: '' });
       closeModal();
       showToast('Jadwal baru berhasil ditambahkan.', 'success');
       renderAll();
-    }
-
-    function openDrivePreviewModal(url) {
-      const match = (url || '').match(/\/d\/([a-zA-Z0-9_-]+)/);
-      const embedUrl = match ? `https://drive.google.com/file/d/${match[1]}/preview` : url;
-      openModal(`
-        <div class="space-y-3">
-          <div class="flex items-center justify-between">
-            <h3 class="font-bold text-white">Preview Dokumentasi</h3>
-            <button onclick="closeModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
-          </div>
-          <iframe src="${embedUrl}" class="w-full h-80 rounded-xl border border-slate-700 bg-slate-950"></iframe>
-        </div>
-      `);
     }
 
     function renderGuessAndVote() {
@@ -3745,36 +3872,41 @@ create policy "Allow anon read/write state" on public.spenmamba_state
       const students = state.users.filter(u => u.role === 'student' && u.active);
       return `
         <div class="space-y-4">
-          ${!isStudent ? `<div class="glass-panel rounded-2xl p-4 text-xs text-amber-300 border border-amber-400/30">Silakan Login menggunakan <b>akun siswa</b> untuk mengirim tebakan skor & memberikan voting.</div>` : ''}
+          ${!isStudent ? `
+            <div class="glass-panel rounded-2xl p-4 border border-amber-400/30 text-xs text-amber-200 flex items-center justify-between gap-3">
+              <span><i class="fa-solid fa-circle-info mr-1"></i>Login sebagai <b>Siswa</b> untuk mengirim tebakan skor & voting favorit.</span>
+              <button onclick="openLoginModal()" class="px-3 py-1.5 rounded-xl bg-brand-600 text-white font-bold">Login Siswa</button>
+            </div>
+          ` : ''}
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div class="glass-panel rounded-2xl p-4 space-y-3">
-              <h3 class="text-sm font-black text-white">Tebak Skor Pertandingan</h3>
-              ${state.matches.map(m => `
-                <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3 space-y-2 text-xs">
-                  <p class="font-bold text-amber-300">${m.title} — ${getParticipantLabel(m.p1)} vs ${getParticipantLabel(m.p2)}</p>
-                  ${isStudent ? `
+              <h3 class="text-sm font-black text-white"><i class="fa-solid fa-bullseye text-amber-400 mr-2"></i>Tebak Skor Pertandingan</h3>
+              <div class="space-y-2.5">
+                ${state.matches.map(m => `
+                  <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3 space-y-2 text-xs">
+                    <p class="font-bold text-white">${m.title} — ${getParticipantLabel(m.p1)} vs ${getParticipantLabel(m.p2)}</p>
                     <div class="flex items-center gap-2">
-                      <input id="gs1-${m.id}" type="number" min="0" value="0" class="w-16 px-2 py-1 rounded bg-slate-950 border border-slate-700 text-center text-white" />
-                      <span>-</span>
-                      <input id="gs2-${m.id}" type="number" min="0" value="0" class="w-16 px-2 py-1 rounded bg-slate-950 border border-slate-700 text-center text-white" />
-                      <button onclick="submitGuess('${m.id}')" class="px-3 py-1 rounded-lg bg-brand-600 text-white font-bold">Kirim</button>
+                      <input id="gs1-${m.id}" type="number" min="0" value="0" ${!isStudent ? 'disabled' : ''} class="w-14 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-center text-white" />
+                      <span class="text-slate-400 font-bold">-</span>
+                      <input id="gs2-${m.id}" type="number" min="0" value="0" ${!isStudent ? 'disabled' : ''} class="w-14 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-center text-white" />
+                      ${isStudent ? `<button onclick="submitGuess('${m.id}')" class="ml-auto px-3 py-1 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-bold">Kirim</button>` : ''}
                     </div>
-                  ` : ''}
-                </div>
-              `).join('')}
+                  </div>
+                `).join('')}
+              </div>
             </div>
             <div class="glass-panel rounded-2xl p-4 space-y-3">
-              <h3 class="text-sm font-black text-white">Voting Siswa Favorit</h3>
+              <h3 class="text-sm font-black text-white"><i class="fa-solid fa-heart text-rose-400 mr-2"></i>Voting Peserta Favorit</h3>
               <div class="space-y-2">
                 ${students.map(s => {
-                  const count = state.votes.filter(v => v.targetId === s.id).length;
+                  const count = (state.votes || []).filter(v => v.targetId === s.id).length;
                   return `
-                    <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-2.5 flex items-center justify-between text-xs">
-                      <span class="font-bold text-white">${s.name} <span class="text-slate-400">(${s.kelas})</span></span>
-                      <div class="flex items-center gap-2">
-                        <span class="text-amber-300 font-black">${count} vote</span>
-                        ${isStudent ? `<button onclick="submitVote('${s.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[10px]">Vote</button>` : ''}
+                    <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3 flex items-center justify-between gap-2 text-xs">
+                      <div>
+                        <p class="font-bold text-white">${s.name} <span class="text-slate-400">(${s.kelas})</span></p>
+                        <p class="text-[10px] text-amber-300 font-bold">${count} dukungan</p>
                       </div>
+                      ${isStudent ? `<button onclick="submitVote('${s.id}')" class="px-3 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/35 border border-rose-500/40 text-rose-300 font-bold">Vote</button>` : ''}
                     </div>
                   `;
                 }).join('')}
@@ -3786,546 +3918,226 @@ create policy "Allow anon read/write state" on public.spenmamba_state
     }
 
     function submitGuess(matchId) {
-      if (!state.currentUser) return;
+      if (state.currentRole !== 'student' || !state.currentUser) return;
       const s1 = parseInt(document.getElementById(`gs1-${matchId}`).value || '0', 10);
       const s2 = parseInt(document.getElementById(`gs2-${matchId}`).value || '0', 10);
-      state.guesses.push({ userId: state.currentUser.id, matchId, s1, s2 });
-      showToast('Tebakan skor berhasil dikirim (+2 poin)!', 'success');
+      state.guesses.push({ id: 'g-' + Date.now(), matchId, userId: state.currentUser.id, s1, s2 });
+      showToast('Tebakan skor berhasil dikirim! (+2 poin)', 'success');
       renderAll();
     }
 
     function submitVote(targetId) {
-      if (!state.currentUser) return;
-      state.votes.push({ voterId: state.currentUser.id, targetId });
-      showToast('Voting berhasil diberikan!', 'success');
+      if (state.currentRole !== 'student' || !state.currentUser) return;
+      state.votes.push({ id: 'v-' + Date.now(), userId: state.currentUser.id, targetId });
+      showToast('Voting favorit berhasil dikirim!', 'success');
       renderAll();
     }
 
     function renderStandings() {
-      const isAdmin = state.currentRole === 'admin';
       const isAllTime = standingPeriod === 'alltime';
-      const students = state.users.filter(u => u.role === 'student');
-      const angkatanList = [...new Set(students.map(u => u.angkatan || '2026'))];
-      const filteredStudents = students.filter(u => standingAngkatan === 'all' || (u.angkatan || '2026') === standingAngkatan);
-      const boys = filteredStudents.filter(u => (u.gender || 'L') === 'L').map(u => ({ u, st: calcStudentStats(u, isAllTime) })).sort((a, b) => b.st.totalPts - a.st.totalPts);
-      const girls = filteredStudents.filter(u => (u.gender || 'L') === 'P').map(u => ({ u, st: calcStudentStats(u, isAllTime) })).sort((a, b) => b.st.totalPts - a.st.totalPts);
+      const isAdmin = state.currentRole === 'admin';
+      const students = state.users.filter(u => u.role === 'student' && (standingAngkatan === 'all' || String(u.angkatan) === String(standingAngkatan)));
+      const angkatanList = [...new Set(state.users.filter(u => u.role === 'student' && u.angkatan && u.angkatan !== '-').map(u => String(u.angkatan)))].sort();
+      const rowsSiswa = students.map(u => ({ u, st: calcStudentStats(u, isAllTime), compsDetail: getStudentCompBreakdown(u) })).sort((a, b) => b.st.totalPts - a.st.totalPts);
       const classMap = {};
-      filteredStudents.forEach(u => {
+      students.forEach(u => {
         const st = calcStudentStats(u, isAllTime);
-        const bd = getStudentCompBreakdown(u);
-        if (!classMap[u.kelas]) classMap[u.kelas] = { kelas: u.kelas, anggota: 0, pts: 0, compsMap: {} };
+        if (!classMap[u.kelas]) classMap[u.kelas] = { kelas: u.kelas, anggota: 0, pts: 0, wins: 0, compsDetail: {} };
         classMap[u.kelas].anggota++;
         classMap[u.kelas].pts += st.totalPts;
-        bd.forEach(it => {
-          if (!classMap[u.kelas].compsMap[it.compId]) {
-            classMap[u.kelas].compsMap[it.compId] = { compId: it.compId, compName: it.compName, rank: it.rank, pts: 0 };
+        classMap[u.kelas].wins += st.wins;
+        getStudentCompBreakdown(u).forEach(it => {
+          if (!classMap[u.kelas].compsDetail[it.compId]) {
+            classMap[u.kelas].compsDetail[it.compId] = { compId: it.compId, compName: it.compName, rank: it.rank, pts: 0 };
           }
-          const entry = classMap[u.kelas].compsMap[it.compId];
-          entry.pts += it.pts;
-          if (it.rank && (!entry.rank || it.rank < entry.rank)) entry.rank = it.rank;
+          classMap[u.kelas].compsDetail[it.compId].pts += it.pts;
+          if (it.rank && (!classMap[u.kelas].compsDetail[it.compId].rank || it.rank < classMap[u.kelas].compsDetail[it.compId].rank)) {
+            classMap[u.kelas].compsDetail[it.compId].rank = it.rank;
+          }
         });
       });
-      const classes = Object.values(classMap).map(c => ({
-        ...c,
-        breakdown: Object.values(c.compsMap).sort((a, b) => b.pts - a.pts)
-      })).sort((a, b) => b.pts - a.pts);
+      const rowsKelas = Object.values(classMap).map(c => ({ ...c, compsDetailArr: Object.values(c.compsDetail) })).sort((a, b) => b.pts - a.pts);
 
       return `
         <div class="space-y-4">
           <div class="glass-panel rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-2">
               <button onclick="standingPeriod='event';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold ${!isAllTime ? 'bg-brand-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-700'}">Event Aktif</button>
-              <button onclick="standingPeriod='alltime';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold ${isAllTime ? 'bg-amber-500 text-slate-950' : 'bg-slate-900 text-slate-300 border border-slate-700'}">All Time</button>
-              ${isAllTime ? `
-                <select onchange="standingAngkatan=this.value;renderAll(false)" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-sky-300">
-                  <option value="all" ${standingAngkatan === 'all' ? 'selected' : ''}>Semua Angkatan</option>
-                  ${angkatanList.map(a => `<option value="${a}" ${standingAngkatan === a ? 'selected' : ''}>Angkatan ${a}</option>`).join('')}
-                </select>
-              ` : ''}
+              <button onclick="standingPeriod='alltime';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold ${isAllTime ? 'bg-amber-500 text-slate-950 font-black' : 'bg-slate-900 text-slate-300 border border-slate-700'}">All Time</button>
+              <select onchange="standingAngkatan=this.value;renderAll(false)" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white">
+                <option value="all" ${standingAngkatan === 'all' ? 'selected' : ''}>Semua Angkatan</option>
+                ${angkatanList.map(a => `<option value="${a}" ${standingAngkatan === a ? 'selected' : ''}>Angkatan ${a}</option>`).join('')}
+              </select>
+              <select onchange="standingCompFilter=this.value;renderAll(false)" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-amber-300">
+                <option value="all" ${standingCompFilter === 'all' ? 'selected' : ''}>Keseluruhan (Semua Lomba)</option>
+                ${state.competitions.map(c => `<option value="${c.id}" ${standingCompFilter === c.id ? 'selected' : ''}>Cabang: ${c.name}</option>`).join('')}
+              </select>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <button onclick="standingTab='siswa';renderAll(false)" class="px-2.5 py-1.5 rounded-lg text-xs font-bold ${standingTab === 'siswa' ? 'bg-sky-600 text-white' : 'bg-slate-900 text-slate-300'}">Siswa</button>
-              <button onclick="standingTab='siswi';renderAll(false)" class="px-2.5 py-1.5 rounded-lg text-xs font-bold ${standingTab === 'siswi' ? 'bg-pink-600 text-white' : 'bg-slate-900 text-slate-300'}">Siswi</button>
-              <button onclick="standingTab='kelas';renderAll(false)" class="px-2.5 py-1.5 rounded-lg text-xs font-bold ${standingTab === 'kelas' ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-300'}">Perkelas</button>
-              ${isAdmin ? `<button onclick="showPointWeightPanel=!showPointWeightPanel;renderAll(false)" class="px-2.5 py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-bold"><i class="fa-solid fa-sliders mr-1"></i>Bobot Poin</button>` : ''}
+              ${isAdmin ? `
+                <button onclick="showPointWeightPanel=!showPointWeightPanel;renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/40">
+                  <i class="fa-solid fa-sliders mr-1"></i>Atur Bobot Poin
+                </button>
+              ` : ''}
+              <button onclick="standingTab='siswa';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold ${standingTab === 'siswa' ? 'bg-sky-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-700'}">Siswa</button>
+              <button onclick="standingTab='kelas';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold ${standingTab === 'kelas' ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-700'}">Perkelas</button>
             </div>
           </div>
-
           ${isAdmin && showPointWeightPanel ? `
-            <div class="glass-panel rounded-2xl p-4 space-y-3 border border-amber-400/30">
-              <h4 class="text-xs font-black text-amber-300 uppercase">Pengaturan Bobot Poin</h4>
-              <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 text-xs">
-                <label class="space-y-1"><span class="text-slate-400">Ikut</span><input id="pw-part" type="number" value="${state.pointWeights.participation}" class="w-full px-2 py-1 rounded bg-slate-900 border border-slate-700 text-white" /></label>
-                <label class="space-y-1"><span class="text-slate-400">Menang</span><input id="pw-win" type="number" value="${state.pointWeights.win}" class="w-full px-2 py-1 rounded bg-slate-900 border border-slate-700 text-white" /></label>
-                <label class="space-y-1"><span class="text-slate-400">Seri</span><input id="pw-draw" type="number" value="${state.pointWeights.draw}" class="w-full px-2 py-1 rounded bg-slate-900 border border-slate-700 text-white" /></label>
-                <label class="space-y-1"><span class="text-slate-400">Juri #1</span><input id="pw-jury1" type="number" value="${state.pointWeights.jury1}" class="w-full px-2 py-1 rounded bg-slate-900 border border-slate-700 text-white" /></label>
-                <label class="space-y-1"><span class="text-slate-400">Juri #2</span><input id="pw-jury2" type="number" value="${state.pointWeights.jury2}" class="w-full px-2 py-1 rounded bg-slate-900 border border-slate-700 text-white" /></label>
-                <label class="space-y-1"><span class="text-slate-400">Juri #3</span><input id="pw-jury3" type="number" value="${state.pointWeights.jury3}" class="w-full px-2 py-1 rounded bg-slate-900 border border-slate-700 text-white" /></label>
-                <label class="space-y-1"><span class="text-slate-400">All Time Bonus</span><input id="pw-bonus" type="number" value="${state.pointWeights.allTimeBonus}" class="w-full px-2 py-1 rounded bg-slate-900 border border-slate-700 text-white" /></label>
+            <div class="glass-panel rounded-2xl p-4 border border-emerald-500/30 space-y-3">
+              <div class="flex items-center justify-between">
+                <h4 class="text-xs font-black text-emerald-300 uppercase"><i class="fa-solid fa-sliders mr-1"></i>Pengaturan Bobot Poin Klasemen</h4>
+                <button onclick="showPointWeightPanel=false;renderAll(false)" class="text-slate-400 hover:text-white text-xs"><i class="fa-solid fa-xmark"></i></button>
               </div>
-              <button onclick="savePointWeights()" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">Simpan Bobot</button>
+              <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
+                <label class="space-y-1"><span class="text-slate-400">Partisipasi</span><input id="pw-part" type="number" value="${state.pointWeights?.participation ?? 2}" class="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold" /></label>
+                <label class="space-y-1"><span class="text-slate-400">Menang</span><input id="pw-win" type="number" value="${state.pointWeights?.win ?? 3}" class="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold" /></label>
+                <label class="space-y-1"><span class="text-slate-400">Seri</span><input id="pw-draw" type="number" value="${state.pointWeights?.draw ?? 1}" class="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold" /></label>
+                <label class="space-y-1"><span class="text-slate-400">Juara 1 Juri</span><input id="pw-j1" type="number" value="${state.pointWeights?.jury1 ?? 10}" class="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold" /></label>
+                <label class="space-y-1"><span class="text-slate-400">Juara 2 Juri</span><input id="pw-j2" type="number" value="${state.pointWeights?.jury2 ?? 7}" class="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold" /></label>
+                <label class="space-y-1"><span class="text-slate-400">Juara 3 Juri</span><input id="pw-j3" type="number" value="${state.pointWeights?.jury3 ?? 5}" class="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold" /></label>
+              </div>
+              <div class="flex justify-end">
+                <button onclick="savePointWeights()" class="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Simpan Bobot & Hitung Ulang</button>
+              </div>
             </div>
           ` : ''}
-
+          ${standingCompFilter !== 'all' ? (() => {
+            const comp = getCompById(standingCompFilter);
+            const compMatches = comp ? state.matches.filter(m => m.compId === comp.id) : [];
+            const rankings = comp ? getBracketRankings(comp, compMatches) : [];
+            return `
+              <div class="glass-panel rounded-2xl overflow-hidden border border-amber-400/30">
+                <div class="px-4 py-3 bg-[#0b234d] border-b border-amber-400/30 flex items-center justify-between gap-2">
+                  <div>
+                    <h4 class="text-xs font-black text-amber-300 uppercase">Klasemen Khusus Cabang: ${comp ? comp.name : standingCompFilter}</h4>
+                    <p class="text-[10px] text-slate-300">Format: ${comp ? comp.format : '-'} • Sinkron langsung dengan Bagan & Jadwal</p>
+                  </div>
+                  <button onclick="selectedCompId='${standingCompFilter}';setMenu('competitions')" class="px-2.5 py-1 rounded-lg bg-slate-900/80 hover:bg-slate-800 text-sky-300 text-[10px] font-bold">Buka Bagan</button>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-xs text-left min-w-[520px]">
+                    <thead class="bg-slate-900/90 text-slate-400 uppercase text-[10px]">
+                      <tr><th class="p-3 text-center">#</th><th class="p-3">Peserta / Tim</th><th class="p-3 text-center">Main</th><th class="p-3 text-center">M-S-K</th><th class="p-3 text-right">${rankings[0]?.metricLabel || 'PTS'}</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-800">
+                      ${rankings.length === 0 ? `<tr><td colspan="5" class="p-5 text-center text-slate-400">Belum ada peserta di cabang ini.</td></tr>` : rankings.map((r, i) => `
+                        <tr class="hover:bg-slate-900/40">
+                          <td class="p-3 text-center font-black ${i < 3 ? 'text-amber-300' : 'text-slate-400'}">${i + 1}</td>
+                          <td class="p-3"><p class="font-bold text-white">${r.label}</p><p class="text-[10px] text-slate-400">${r.sub}</p></td>
+                          <td class="p-3 text-center text-slate-300">${r.play}</td>
+                          <td class="p-3 text-center text-slate-300">${r.win}-${r.draw}-${r.loss}</td>
+                          <td class="p-3 text-right font-black text-amber-300">${r.pts}</td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            `;
+          })() : `
           <div class="glass-panel rounded-2xl overflow-hidden">
             <div class="overflow-x-auto">
-              <table class="w-full text-xs text-left min-w-[640px]">
-                <thead class="bg-slate-900/90 text-slate-400 uppercase text-[10px]">
-                  <tr><th class="p-3">#</th><th class="p-3">${standingTab === 'kelas' ? 'Kelas' : 'Nama'}</th><th class="p-3 text-center">${standingTab === 'kelas' ? 'Anggota' : 'Kelas'}</th><th class="p-3">Rincian Lomba (#Peringkat & Poin)</th><th class="p-3 text-right">Total Poin</th></tr>
-                </thead>
-                <tbody class="divide-y divide-slate-800">
-                  ${standingTab === 'kelas'
-                    ? classes.map((c, i) => `
+              ${standingTab === 'siswa' ? `
+                <table class="w-full text-xs text-left min-w-[680px]">
+                  <thead class="bg-slate-900/90 text-slate-400 uppercase text-[10px]">
+                    <tr><th class="p-3 text-center">#</th><th class="p-3">Nama Siswa</th><th class="p-3 text-center">Kelas</th><th class="p-3">Rincian Lomba & Poin</th><th class="p-3 text-center">Menang</th><th class="p-3 text-right">Total Poin</th></tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-800">
+                    ${rowsSiswa.map((r, i) => `
                       <tr class="hover:bg-slate-900/40">
-                        <td class="p-3 font-black ${i === 0 ? 'text-amber-300' : 'text-slate-400'}">${i + 1}</td>
-                        <td class="p-3 font-bold text-white">
-                          <div class="flex items-center gap-2.5">
-                            ${(state.classLogos && state.classLogos[c.kelas])
-                              ? `<img src="${state.classLogos[c.kelas]}" alt="Kelas ${c.kelas}" class="w-7 h-7 rounded-full object-cover border border-amber-400/60 shrink-0" />`
-                              : `<span class="w-7 h-7 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-[10px] text-amber-300 shrink-0"><i class="fa-solid fa-school"></i></span>`
-                            }
-                            <span>Kelas ${c.kelas}</span>
-                            ${isAdmin ? `
-                              <label class="cursor-pointer ml-1 px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[9px] font-bold text-sky-300 shrink-0" title="Upload Logo/Foto Kelas ${c.kelas}">
-                                <i class="fa-solid fa-upload mr-1"></i>Logo
-                                <input type="file" accept="image/*" class="hidden" onchange="uploadClassLogo('${c.kelas}', event)" />
-                              </label>
-                            ` : ''}
-                          </div>
-                        </td>
-                        <td class="p-3 text-center text-slate-300">${c.anggota} siswa</td>
-                        <td class="p-3">${renderCompBadgesHtml(c.breakdown)}</td>
-                        <td class="p-3 text-right font-black text-amber-300">${c.pts}</td>
+                        <td class="p-3 text-center font-black ${i < 3 ? 'text-amber-300' : 'text-slate-400'}">${i + 1}</td>
+                        <td class="p-3 font-bold text-white">${r.u.name}</td>
+                        <td class="p-3 text-center text-sky-300 font-semibold">${r.u.kelas}</td>
+                        <td class="p-3">${renderCompBadgesHtml(r.compsDetail)}</td>
+                        <td class="p-3 text-center text-emerald-300 font-bold">${r.st.wins}</td>
+                        <td class="p-3 text-right font-black text-amber-300">${r.st.totalPts}</td>
                       </tr>
-                    `).join('')
-                    : (standingTab === 'siswi' ? girls : boys).map((item, i) => `
+                    `).join('')}
+                  </tbody>
+                </table>
+              ` : `
+                <table class="w-full text-xs text-left min-w-[620px]">
+                  <thead class="bg-slate-900/90 text-slate-400 uppercase text-[10px]">
+                    <tr><th class="p-3 text-center">#</th><th class="p-3">Kelas</th><th class="p-3">Rincian Cabang & Poin</th><th class="p-3 text-center">Anggota</th><th class="p-3 text-center">Menang</th><th class="p-3 text-right">Total Poin</th></tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-800">
+                    ${rowsKelas.map((r, i) => `
                       <tr class="hover:bg-slate-900/40">
-                        <td class="p-3 font-black ${i === 0 ? 'text-amber-300' : 'text-slate-400'}">${i + 1}</td>
-                        <td class="p-3 font-bold text-white">
-                          <div class="flex items-center gap-2.5">
-                            ${getParticipantAvatar(item.u.id, 'w-7 h-7')}
-                            <span>${item.u.name}${isAllTime ? ` <span class="text-[10px] text-sky-300 font-semibold">(Angkatan ${item.u.angkatan || '-'})</span>` : ''}</span>
-                          </div>
-                        </td>
-                        <td class="p-3 text-center text-slate-300">${item.u.kelas}</td>
-                        <td class="p-3">${renderCompBadgesHtml(getStudentCompBreakdown(item.u))}</td>
-                        <td class="p-3 text-right font-black text-amber-300">${item.st.totalPts}</td>
+                        <td class="p-3 text-center font-black ${i < 3 ? 'text-amber-300' : 'text-slate-400'}">${i + 1}</td>
+                        <td class="p-3 font-bold text-white">Kelas ${r.kelas}</td>
+                        <td class="p-3">${renderCompBadgesHtml(r.compsDetailArr)}</td>
+                        <td class="p-3 text-center text-slate-300">${r.anggota}</td>
+                        <td class="p-3 text-center text-emerald-300 font-bold">${r.wins}</td>
+                        <td class="p-3 text-right font-black text-amber-300">${r.pts}</td>
                       </tr>
-                    `).join('')
-                  }
-                </tbody>
-              </table>
+                    `).join('')}
+                  </tbody>
+                </table>
+              `}
             </div>
           </div>
+          `}
         </div>
       `;
     }
 
     function savePointWeights() {
-      state.pointWeights = {
-        ...state.pointWeights,
-        participation: parseInt(document.getElementById('pw-part')?.value || '2', 10),
-        win: parseInt(document.getElementById('pw-win')?.value || '3', 10),
-        draw: parseInt(document.getElementById('pw-draw')?.value || '1', 10),
-        jury1: parseInt(document.getElementById('pw-jury1')?.value || '10', 10),
-        jury2: parseInt(document.getElementById('pw-jury2')?.value || '7', 10),
-        jury3: parseInt(document.getElementById('pw-jury3')?.value || '5', 10),
-        allTimeBonus: parseInt(document.getElementById('pw-bonus')?.value || '10', 10)
-      };
-      showToast('Bobot poin berhasil disimpan & seluruh klasemen diperbarui.', 'success');
+      if (!state.pointWeights) state.pointWeights = {};
+      state.pointWeights.participation = Number(document.getElementById('pw-part')?.value || 2);
+      state.pointWeights.win = Number(document.getElementById('pw-win')?.value || 3);
+      state.pointWeights.draw = Number(document.getElementById('pw-draw')?.value || 1);
+      state.pointWeights.jury1 = Number(document.getElementById('pw-j1')?.value || 10);
+      state.pointWeights.jury2 = Number(document.getElementById('pw-j2')?.value || 7);
+      state.pointWeights.jury3 = Number(document.getElementById('pw-j3')?.value || 5);
+      showToast('Bobot poin klasemen berhasil diperbarui & dihitung ulang.', 'success');
       renderAll();
     }
 
-    function uploadClassLogo(kelas, event) {
-      const file = event.target.files && event.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = function (e) {
-        if (!state.classLogos) state.classLogos = {};
-        state.classLogos[kelas] = e.target.result;
-        showToast(`Logo Kelas ${kelas} berhasil diperbarui.`, 'success');
-        renderAll();
-      };
-      reader.readAsDataURL(file);
-    }
-
-    function ensureDocsState() {
-      if (!state.docs) {
-        state.docs = {
-          title: `Laporan Kegiatan ${state.activeEvent}`,
-          date: '2026-12-25',
-          location: 'SMPN / SPENMAMBA',
-          summary: 'Kegiatan perlombaan berjalan lancar, sportif, dan meriah.',
-          photos: [],
-          driveLinks: []
-        };
-      }
-    }
-
-    let docSyncTimer = null;
-    function updateDocField(field, value) {
-      ensureDocsState();
-      state.docs[field] = value;
-      try { localStorage.setItem('spenmamba_docs', JSON.stringify(state.docs)); } catch (e) {}
-      clearTimeout(docSyncTimer);
-      docSyncTimer = setTimeout(() => {
-        schedulePushToSupabase();
-      }, 900);
-    }
-
-    function uploadDocPhotos(event) {
-      ensureDocsState();
-      const files = Array.from(event.target.files || []);
-      if (!files.length) return;
-      let done = 0;
-      files.forEach(file => {
-        const reader = new FileReader();
-        reader.onload = function (e) {
-          state.docs.photos.push({ id: 'dp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), name: file.name, url: e.target.result });
-          done++;
-          if (done === files.length) {
-            try { localStorage.setItem('spenmamba_docs', JSON.stringify(state.docs)); } catch (err) {}
-            showToast(`${files.length} foto dokumentasi berhasil ditambahkan.`, 'success');
-            renderAll();
-          }
-        };
-        reader.readAsDataURL(file);
-      });
-    }
-
-    function deleteDocPhoto(photoId) {
-      ensureDocsState();
-      state.docs.photos = state.docs.photos.filter(p => p.id !== photoId);
-      try { localStorage.setItem('spenmamba_docs', JSON.stringify(state.docs)); } catch (e) {}
-      renderAll();
-    }
-
-    function addDocDriveLink() {
-      ensureDocsState();
-      const label = (document.getElementById('doc-drive-label')?.value || '').trim();
-      const url = (document.getElementById('doc-drive-url')?.value || '').trim();
-      if (!label || !url) return showToast('Judul dan URL Google Drive wajib diisi.', 'error');
-      state.docs.driveLinks.push({ id: 'dl-' + Date.now(), label, url });
-      try { localStorage.setItem('spenmamba_docs', JSON.stringify(state.docs)); } catch (e) {}
-      showToast('Link Google Drive ditambahkan.', 'success');
-      renderAll();
-    }
-
-    function deleteDocDriveLink(linkId) {
-      ensureDocsState();
-      state.docs.driveLinks = state.docs.driveLinks.filter(l => l.id !== linkId);
-      try { localStorage.setItem('spenmamba_docs', JSON.stringify(state.docs)); } catch (e) {}
-      renderAll();
-    }
-
-    function getWinnersSummary(isAllTime = false) {
-      const students = state.users.filter(u => u.role === 'student');
-      const boys = students.filter(u => (u.gender || 'L') === 'L').map(u => ({ name: u.name, kelas: u.kelas, pts: calcStudentStats(u, isAllTime).totalPts })).sort((a, b) => b.pts - a.pts).slice(0, 3);
-      const girls = students.filter(u => (u.gender || 'L') === 'P').map(u => ({ name: u.name, kelas: u.kelas, pts: calcStudentStats(u, isAllTime).totalPts })).sort((a, b) => b.pts - a.pts).slice(0, 3);
+    function renderAwards() {
+      const isAllTime = awardsPeriod === 'alltime';
+      const students = state.users.filter(u => u.role === 'student' && (awardsAngkatan === 'all' || String(u.angkatan) === String(awardsAngkatan)));
+      const angkatanList = [...new Set(state.users.filter(u => u.role === 'student' && u.angkatan && u.angkatan !== '-').map(u => String(u.angkatan)))].sort();
+      const topBoy = students.filter(u => (u.gender || 'L') === 'L').map(u => ({ u, st: calcStudentStats(u, isAllTime) })).sort((a, b) => b.st.totalPts - a.st.totalPts)[0];
+      const topGirl = students.filter(u => (u.gender || 'L') === 'P').map(u => ({ u, st: calcStudentStats(u, isAllTime) })).sort((a, b) => b.st.totalPts - a.st.totalPts)[0];
       const classMap = {};
       students.forEach(u => {
         const pts = calcStudentStats(u, isAllTime).totalPts;
         if (!classMap[u.kelas]) classMap[u.kelas] = { kelas: u.kelas, pts: 0 };
         classMap[u.kelas].pts += pts;
       });
-      const classes = Object.values(classMap).sort((a, b) => b.pts - a.pts).slice(0, 3);
-      return { boys, girls, classes };
-    }
+      const topClass = Object.values(classMap).sort((a, b) => b.pts - a.pts)[0];
 
-    function renderDocs() {
-      ensureDocsState();
-      const isAdmin = state.currentRole === 'admin';
-      const w = getWinnersSummary(false);
-      return `
-        <div class="space-y-4">
-          <div class="glass-panel rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 class="font-bold text-white text-sm"><i class="fa-solid fa-file-lines text-amber-400 mr-2"></i>Dokumentasi & Laporan Kegiatan</h3>
-              <p class="text-[11px] text-slate-400">Otomatis tersimpan ke perangkat & sinkron realtime. Siap dicetak untuk pengumuman pembagian hadiah.</p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <button onclick="window.print()" class="px-3 py-1.5 rounded-xl bg-rose-600/20 hover:bg-rose-600/35 border border-rose-500/40 text-rose-300 text-xs font-bold">
-                <i class="fa-solid fa-file-pdf mr-1"></i>Cetak PDF
-              </button>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <div class="lg:col-span-7 space-y-4">
-              <div class="glass-panel rounded-2xl p-4 space-y-3">
-                <h4 class="text-xs font-black text-amber-300 uppercase">Detail Laporan Kegiatan</h4>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                  <label class="space-y-1 sm:col-span-2">
-                    <span class="text-slate-400">Judul Laporan</span>
-                    <input ${!isAdmin ? 'disabled' : ''} value="${state.docs.title}" oninput="updateDocField('title', this.value)" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white disabled:opacity-75" />
-                  </label>
-                  <label class="space-y-1">
-                    <span class="text-slate-400">Tanggal Kegiatan</span>
-                    <input type="date" ${!isAdmin ? 'disabled' : ''} value="${state.docs.date}" oninput="updateDocField('date', this.value)" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white disabled:opacity-75" />
-                  </label>
-                  <label class="space-y-1">
-                    <span class="text-slate-400">Lokasi</span>
-                    <input ${!isAdmin ? 'disabled' : ''} value="${state.docs.location}" oninput="updateDocField('location', this.value)" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white disabled:opacity-75" />
-                  </label>
-                  <label class="space-y-1 sm:col-span-2">
-                    <span class="text-slate-400">Ringkasan / Catatan Kegiatan</span>
-                    <textarea rows="4" ${!isAdmin ? 'disabled' : ''} oninput="updateDocField('summary', this.value)" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white disabled:opacity-75">${state.docs.summary}</textarea>
-                  </label>
-                </div>
-              </div>
-
-              <div class="glass-panel rounded-2xl p-4 space-y-3">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <h4 class="text-xs font-black text-sky-300 uppercase">Galeri Foto (${state.docs.photos.length})</h4>
-                  ${isAdmin ? `
-                    <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-xs font-bold">
-                      <i class="fa-solid fa-images mr-1"></i>Upload Banyak Foto
-                      <input type="file" accept="image/*" multiple class="hidden" onchange="uploadDocPhotos(event)" />
-                    </label>
-                  ` : ''}
-                </div>
-                ${state.docs.photos.length === 0 ? `<p class="text-xs text-slate-400">Belum ada foto dokumentasi.</p>` : `
-                  <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                    ${state.docs.photos.map(p => `
-                      <div class="relative rounded-xl overflow-hidden border border-slate-700 bg-slate-900 group">
-                        <img src="${p.url}" alt="${p.name}" class="w-full h-28 object-cover" />
-                        ${isAdmin ? `<button onclick="deleteDocPhoto('${p.id}')" class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-rose-600/90 text-white text-[10px] font-bold"><i class="fa-solid fa-xmark"></i></button>` : ''}
-                      </div>
-                    `).join('')}
-                  </div>
-                `}
-              </div>
-
-              <div class="glass-panel rounded-2xl p-4 space-y-3">
-                <h4 class="text-xs font-black text-emerald-300 uppercase">Link Google Drive (${state.docs.driveLinks.length})</h4>
-                ${isAdmin ? `
-                  <div class="grid grid-cols-1 sm:grid-cols-5 gap-2 text-xs">
-                    <input id="doc-drive-label" placeholder="Judul (mis: Album Final)" class="sm:col-span-2 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
-                    <input id="doc-drive-url" placeholder="https://drive.google.com/..." class="sm:col-span-2 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
-                    <button onclick="addDocDriveLink()" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold">Tambah</button>
-                  </div>
-                ` : ''}
-                <div class="space-y-2">
-                  ${state.docs.driveLinks.length === 0 ? `<p class="text-xs text-slate-400">Belum ada link Google Drive.</p>` : state.docs.driveLinks.map(l => `
-                    <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-2.5 flex items-center justify-between gap-2 text-xs">
-                      <div class="min-w-0">
-                        <p class="font-bold text-white truncate">${l.label}</p>
-                        <p class="text-[10px] text-slate-400 truncate">${l.url}</p>
-                      </div>
-                      <div class="flex items-center gap-1.5 shrink-0">
-                        <button onclick="openDrivePreviewModal('${l.url}')" class="px-2.5 py-1 rounded-lg bg-sky-600/20 text-sky-300 font-bold text-[10px]">Preview</button>
-                        ${isAdmin ? `<button onclick="deleteDocDriveLink('${l.id}')" class="px-2 py-1 rounded-lg bg-rose-600/20 text-rose-300 font-bold text-[10px]"><i class="fa-solid fa-trash"></i></button>` : ''}
-                      </div>
-                    </div>
-                  `).join('')}
-                </div>
-              </div>
-            </div>
-
-            <div class="lg:col-span-5 glass-panel rounded-2xl p-4 space-y-3 border border-amber-400/30">
-              <h4 class="text-xs font-black text-amber-300 uppercase"><i class="fa-solid fa-crown mr-1"></i>Hasil Juara & Terbaik (Pengumuman Hadiah)</h4>
-              <p class="text-[10px] text-slate-400">Otomatis tersinkron dari seluruh poin sistem pada Event Aktif.</p>
-              <div class="space-y-3 text-xs">
-                <div>
-                  <p class="font-bold text-sky-300 mb-1">Top 3 Siswa Terbaik</p>
-                  ${w.boys.map((b, i) => `<div class="flex justify-between py-1 border-b border-slate-800"><span>${i + 1}. ${b.name} (${b.kelas})</span><b class="text-amber-300">${b.pts} pt</b></div>`).join('') || '<p class="text-slate-400">-</p>'}
-                </div>
-                <div>
-                  <p class="font-bold text-pink-300 mb-1">Top 3 Siswi Terbaik</p>
-                  ${w.girls.map((g, i) => `<div class="flex justify-between py-1 border-b border-slate-800"><span>${i + 1}. ${g.name} (${g.kelas})</span><b class="text-amber-300">${g.pts} pt</b></div>`).join('') || '<p class="text-slate-400">-</p>'}
-                </div>
-                <div>
-                  <p class="font-bold text-emerald-300 mb-1">Top 3 Kelas Terbaik</p>
-                  ${w.classes.map((c, i) => `<div class="flex justify-between py-1 border-b border-slate-800"><span>${i + 1}. Kelas ${c.kelas}</span><b class="text-amber-300">${c.pts} pt</b></div>`).join('') || '<p class="text-slate-400">-</p>'}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-
-    // =========================================================================
-    // UPDATE MANUAL VIA FILE JSON (ADMIN EXPORT → DRIVE → UMUM/SISWA IMPORT)
-    // =========================================================================
-    function exportStateToJson() {
-      try {
-        const payload = buildSafeSyncPayload();
-        const jsonStr = JSON.stringify(payload, null, 2);
-        const blob = new Blob([jsonStr], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const dateStr = new Date().toISOString().slice(0, 10);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `piala-spenmamba-update-${dateStr}.json`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-        showToast('File JSON berhasil diunduh! Silakan upload ke Google Drive untuk dibagikan.', 'success');
-      } catch (err) {
-        showToast(`Gagal mengekspor JSON: ${err.message || err}`, 'error');
-      }
-    }
-
-    function importStateFromJson(event) {
-      const file = event.target.files && event.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = function (e) {
-        try {
-          const parsed = JSON.parse(e.target.result);
-          if (!parsed || (!Array.isArray(parsed.users) && !Array.isArray(parsed.competitions))) {
-            showToast('Format file JSON tidak valid atau bukan file update PIALA SPENMAMBA.', 'error');
-            event.target.value = '';
-            return;
-          }
-          applyRemotePayload(parsed, new Date().toISOString());
-          updateSyncBadge('connected', 'Update JSON');
-          renderAll(false);
-          showToast(`Data berhasil diperbarui dari file "${file.name}"!`, 'success');
-        } catch (err) {
-          showToast(`Gagal membaca file JSON: ${err.message || err}`, 'error');
-        } finally {
-          event.target.value = '';
-        }
-      };
-      reader.readAsText(file);
-    }
-
-    function openJsonDriveModal() {
-      if (state.currentRole !== 'admin') return;
-      openModal(`
-        <div class="space-y-3">
-          <div class="flex items-center justify-between">
-            <h3 class="font-bold text-white">Link Google Drive File Update JSON</h3>
-            <button onclick="closeModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
-          </div>
-          <p class="text-[11px] text-slate-400">Masukkan link Google Drive tempat Anda meng-upload file <b>.json</b> terbaru. Pengguna Umum & Siswa dapat mengklik tombol <b>Ambil JSON di Drive</b> dari Dashboard.</p>
-          <input id="json-drive-url-input" value="${state.settings.jsonDriveUrl || ''}" placeholder="https://drive.google.com/..." class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white" />
-          <div class="flex justify-end gap-2 pt-2">
-            <button onclick="closeModal()" class="px-3 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300">Batal</button>
-            <button onclick="saveJsonDriveUrl()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white">Simpan Link</button>
-          </div>
-        </div>
-      `);
-    }
-
-    function saveJsonDriveUrl() {
-      const val = (document.getElementById('json-drive-url-input')?.value || '').trim();
-      state.settings.jsonDriveUrl = val;
-      closeModal();
-      showToast(val ? 'Link Google Drive file JSON berhasil disimpan.' : 'Link Google Drive dikosongkan.', 'success');
-      renderAll();
-    }
-
-    function renderDashboard() {
-      const students = state.users.filter(u => u.role === 'student');
-      const liveMatches = state.matches.filter(m => m.status === 'Live');
-      const doneMatches = state.matches.filter(m => m.status === 'Selesai');
-      const w = getWinnersSummary(false);
-      const isAdmin = state.currentRole === 'admin';
-      const driveUrl = ((state.settings && (state.settings.gdriveJsonUrl || state.settings.jsonDriveUrl)) || DEFAULT_GDRIVE_JSON_URL).trim();
-      return `
-        <div class="space-y-4">
-          <!-- Panel Update Manual via JSON (Semua: Umum, Siswa, Admin) -->
-          <div class="glass-panel rounded-2xl p-4 border border-amber-400/30 flex flex-wrap items-center justify-between gap-3">
-            <div class="space-y-0.5 min-w-0">
-              <h4 class="text-xs font-black text-amber-300 uppercase flex items-center gap-1.5">
-                <i class="fa-solid fa-file-code"></i> Update Data Manual (JSON)
-              </h4>
-              <p class="text-[11px] text-slate-300">
-                ${isAdmin
-                  ? 'Unduh file <b>.json</b> untuk disimpan ke Google Drive, atau unggah file <b>.json</b> untuk memperbarui data.'
-                  : 'Unduh file <b>.json</b> terbaru dari Google Drive (jika disediakan Admin), lalu unggah di sini untuk memperbarui tampilan.'}
-              </p>
-              ${state.settings?.lastSyncAt ? `<p class="text-[10px] text-emerald-300">Pembaruan terakhir: ${state.settings.lastSyncAt}</p>` : ''}
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <label class="cursor-pointer px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black flex items-center gap-1.5 shadow-lg transition">
-                <i class="fa-solid fa-file-import"></i> Update dari JSON
-                <input type="file" accept=".json,application/json" class="hidden" onchange="importStateFromJson(event)" />
-              </label>
-              <button onclick="copyGdriveJsonLink()" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black flex items-center gap-1.5 shadow-lg transition" title="Salin link Google Drive file .JSON yang diinput Admin">
-                <i class="fa-regular fa-clipboard"></i> Copy Link GDrive JSON
-              </button>
-              ${driveUrl ? `
-                <a href="${driveUrl}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-sky-600/25 hover:bg-sky-600/40 border border-sky-500/40 text-sky-200 text-xs font-bold flex items-center gap-1.5 transition">
-                  <i class="fa-brands fa-google-drive"></i> Ambil JSON di Drive
-                </a>
-              ` : ''}
-              ${isAdmin ? `
-                <button onclick="exportStateToJson()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg transition">
-                  <i class="fa-solid fa-download"></i> Download JSON (Admin)
-                </button>
-                <button onclick="openJsonDriveModal()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5 transition" title="Atur Link Google Drive tempat upload JSON">
-                  <i class="fa-solid fa-link"></i> Link Drive
-                </button>
-              ` : ''}
-            </div>
-          </div>
-
-          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div class="glass-panel rounded-2xl p-4">
-              <p class="text-[11px] text-slate-400 font-semibold">Total Lomba</p>
-              <p class="text-2xl font-black text-white mt-1">${state.competitions.length}</p>
-            </div>
-            <div class="glass-panel rounded-2xl p-4">
-              <p class="text-[11px] text-slate-400 font-semibold">Total Siswa</p>
-              <p class="text-2xl font-black text-sky-300 mt-1">${students.length}</p>
-            </div>
-            <div class="glass-panel rounded-2xl p-4">
-              <p class="text-[11px] text-slate-400 font-semibold">Pertandingan Live</p>
-              <p class="text-2xl font-black text-rose-400 mt-1">${liveMatches.length}</p>
-            </div>
-            <div class="glass-panel rounded-2xl p-4">
-              <p class="text-[11px] text-slate-400 font-semibold">Match Selesai</p>
-              <p class="text-2xl font-black text-emerald-300 mt-1">${doneMatches.length}</p>
-            </div>
-          </div>
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <div class="glass-panel rounded-2xl p-4 space-y-2 border border-sky-500/30">
-              <h4 class="text-xs font-black text-sky-300 uppercase"><i class="fa-solid fa-crown mr-1"></i>Top Siswa Terbaik</h4>
-              ${w.boys.map((b, i) => `<div class="flex justify-between text-xs py-1 border-b border-slate-800"><span class="font-bold text-white">${i + 1}. ${b.name} (${b.kelas})</span><span class="text-amber-300 font-black">${b.pts} pt</span></div>`).join('') || '<p class="text-xs text-slate-400">Belum ada data.</p>'}
-            </div>
-            <div class="glass-panel rounded-2xl p-4 space-y-2 border border-pink-500/30">
-              <h4 class="text-xs font-black text-pink-300 uppercase"><i class="fa-solid fa-crown mr-1"></i>Top Siswi Terbaik</h4>
-              ${w.girls.map((g, i) => `<div class="flex justify-between text-xs py-1 border-b border-slate-800"><span class="font-bold text-white">${i + 1}. ${g.name} (${g.kelas})</span><span class="text-amber-300 font-black">${g.pts} pt</span></div>`).join('') || '<p class="text-xs text-slate-400">Belum ada data.</p>'}
-            </div>
-            <div class="glass-panel rounded-2xl p-4 space-y-2 border border-emerald-500/30">
-              <h4 class="text-xs font-black text-emerald-300 uppercase"><i class="fa-solid fa-school mr-1"></i>Top Kelas Terbaik</h4>
-              ${w.classes.map((c, i) => `<div class="flex justify-between text-xs py-1 border-b border-slate-800"><span class="font-bold text-white">${i + 1}. Kelas ${c.kelas}</span><span class="text-amber-300 font-black">${c.pts} pt</span></div>`).join('') || '<p class="text-xs text-slate-400">Belum ada data.</p>'}
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    function renderAwards() {
-      const isAllTime = awardsPeriod === 'alltime';
-      const w = getWinnersSummary(isAllTime);
       return `
         <div class="space-y-4">
           <div class="glass-panel rounded-2xl p-4 flex flex-wrap items-center justify-between gap-2">
-            <h3 class="text-sm font-black text-white"><i class="fa-solid fa-crown text-amber-400 mr-2"></i>Penghargaan & Terbaik</h3>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <button onclick="awardsPeriod='event';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold ${!isAllTime ? 'bg-brand-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-700'}">Event Aktif</button>
-              <button onclick="awardsPeriod='alltime';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold ${isAllTime ? 'bg-amber-500 text-slate-950' : 'bg-slate-900 text-slate-300 border border-slate-700'}">All Time</button>
+              <button onclick="awardsPeriod='alltime';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold ${isAllTime ? 'bg-amber-500 text-slate-950 font-black' : 'bg-slate-900 text-slate-300 border border-slate-700'}">All Time</button>
             </div>
+            <select onchange="awardsAngkatan=this.value;renderAll(false)" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white">
+              <option value="all" ${awardsAngkatan === 'all' ? 'selected' : ''}>Semua Angkatan</option>
+              ${angkatanList.map(a => `<option value="${a}" ${awardsAngkatan === a ? 'selected' : ''}>Angkatan ${a}</option>`).join('')}
+            </select>
           </div>
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div class="glass-panel rounded-2xl p-4 space-y-2 border border-sky-500/30">
-              <h4 class="text-xs font-black text-sky-300 uppercase">Siswa Terbaik</h4>
-              ${w.boys.map((b, i) => `<div class="flex justify-between text-xs py-1.5 border-b border-slate-800"><span class="font-bold text-white">${i + 1}. ${b.name} (${b.kelas})</span><b class="text-amber-300">${b.pts} pt</b></div>`).join('') || '<p class="text-xs text-slate-400">-</p>'}
+            <div class="glass-panel rounded-2xl p-5 text-center border border-sky-500/40 space-y-2">
+              <i class="fa-solid fa-crown text-3xl text-amber-400"></i>
+              <p class="text-[11px] font-black text-sky-300 uppercase">Siswa Terbaik</p>
+              <p class="text-lg font-black text-white">${topBoy ? topBoy.u.name : '-'}</p>
+              <p class="text-xs text-slate-400">${topBoy ? `Kelas ${topBoy.u.kelas} • ${topBoy.st.totalPts} PTS` : '-'}</p>
             </div>
-            <div class="glass-panel rounded-2xl p-4 space-y-2 border border-pink-500/30">
-              <h4 class="text-xs font-black text-pink-300 uppercase">Siswi Terbaik</h4>
-              ${w.girls.map((g, i) => `<div class="flex justify-between text-xs py-1.5 border-b border-slate-800"><span class="font-bold text-white">${i + 1}. ${g.name} (${g.kelas})</span><b class="text-amber-300">${g.pts} pt</b></div>`).join('') || '<p class="text-xs text-slate-400">-</p>'}
+            <div class="glass-panel rounded-2xl p-5 text-center border border-pink-500/40 space-y-2">
+              <i class="fa-solid fa-crown text-3xl text-amber-400"></i>
+              <p class="text-[11px] font-black text-pink-300 uppercase">Siswi Terbaik</p>
+              <p class="text-lg font-black text-white">${topGirl ? topGirl.u.name : '-'}</p>
+              <p class="text-xs text-slate-400">${topGirl ? `Kelas ${topGirl.u.kelas} • ${topGirl.st.totalPts} PTS` : '-'}</p>
             </div>
-            <div class="glass-panel rounded-2xl p-4 space-y-2 border border-emerald-500/30">
-              <h4 class="text-xs font-black text-emerald-300 uppercase">Kelas Terbaik</h4>
-              ${w.classes.map((c, i) => `<div class="flex justify-between text-xs py-1.5 border-b border-slate-800"><span class="font-bold text-white">${i + 1}. Kelas ${c.kelas}</span><b class="text-amber-300">${c.pts} pt</b></div>`).join('') || '<p class="text-xs text-slate-400">-</p>'}
+            <div class="glass-panel rounded-2xl p-5 text-center border border-amber-400/50 space-y-2">
+              <i class="fa-solid fa-trophy text-3xl text-amber-400"></i>
+              <p class="text-[11px] font-black text-amber-300 uppercase">Kelas Terbaik</p>
+              <p class="text-lg font-black text-white">${topClass ? `Kelas ${topClass.kelas}` : '-'}</p>
+              <p class="text-xs text-slate-400">${topClass ? `${topClass.pts} Total PTS` : '-'}</p>
             </div>
           </div>
         </div>
@@ -4334,171 +4146,244 @@ create policy "Allow anon read/write state" on public.spenmamba_state
 
     function renderRecords() {
       const isAllTime = recordsPeriod === 'alltime';
-      const students = state.users.filter(u => u.role === 'student').map(u => ({ u, st: calcStudentStats(u, isAllTime) }));
-      const topPts = [...students].sort((a, b) => b.st.totalPts - a.st.totalPts)[0];
-      const topWins = [...students].sort((a, b) => b.st.wins - a.st.wins)[0];
-      const topComps = [...students].sort((a, b) => b.st.compsCount - a.st.compsCount)[0];
-      const w = getWinnersSummary(isAllTime);
+      const students = state.users.filter(u => u.role === 'student' && (recordsAngkatan === 'all' || String(u.angkatan) === String(recordsAngkatan)));
+      const angkatanList = [...new Set(state.users.filter(u => u.role === 'student' && u.angkatan && u.angkatan !== '-').map(u => String(u.angkatan)))].sort();
+      const topWin = students.map(u => ({ u, st: calcStudentStats(u, isAllTime) })).sort((a, b) => b.st.wins - a.st.wins)[0];
+      const topPts = students.map(u => ({ u, st: calcStudentStats(u, isAllTime) })).sort((a, b) => b.st.totalPts - a.st.totalPts)[0];
       return `
         <div class="space-y-4">
           <div class="glass-panel rounded-2xl p-4 flex flex-wrap items-center justify-between gap-2">
-            <h3 class="text-sm font-black text-white"><i class="fa-solid fa-medal text-amber-400 mr-2"></i>Rekor & Sejarah</h3>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <button onclick="recordsPeriod='event';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold ${!isAllTime ? 'bg-brand-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-700'}">Event Aktif</button>
-              <button onclick="recordsPeriod='alltime';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold ${isAllTime ? 'bg-amber-500 text-slate-950' : 'bg-slate-900 text-slate-300 border border-slate-700'}">All Time</button>
+              <button onclick="recordsPeriod='alltime';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold ${isAllTime ? 'bg-amber-500 text-slate-950 font-black' : 'bg-slate-900 text-slate-300 border border-slate-700'}">All Time</button>
             </div>
+            <select onchange="recordsAngkatan=this.value;renderAll(false)" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white">
+              <option value="all" ${recordsAngkatan === 'all' ? 'selected' : ''}>Semua Angkatan</option>
+              ${angkatanList.map(a => `<option value="${a}" ${recordsAngkatan === a ? 'selected' : ''}>Angkatan ${a}</option>`).join('')}
+            </select>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <div class="glass-panel rounded-2xl p-4">
-              <p class="text-[10px] font-bold text-slate-400 uppercase">Poin Tertinggi</p>
-              <p class="text-sm font-black text-white mt-1">${topPts ? topPts.u.name : '-'}</p>
-              <p class="text-lg font-black text-amber-300">${topPts ? topPts.st.totalPts : 0} pt</p>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="glass-panel rounded-2xl p-5 border border-emerald-500/30 space-y-1">
+              <p class="text-[11px] font-black text-emerald-300 uppercase">Kemenangan Terbanyak</p>
+              <p class="text-xl font-black text-white">${topWin ? topWin.u.name : '-'}</p>
+              <p class="text-xs text-slate-400">${topWin ? `${topWin.st.wins} Kemenangan` : '-'}</p>
             </div>
-            <div class="glass-panel rounded-2xl p-4">
-              <p class="text-[10px] font-bold text-slate-400 uppercase">Kemenangan Terbanyak</p>
-              <p class="text-sm font-black text-white mt-1">${topWins ? topWins.u.name : '-'}</p>
-              <p class="text-lg font-black text-emerald-300">${topWins ? topWins.st.wins : 0} W</p>
-            </div>
-            <div class="glass-panel rounded-2xl p-4">
-              <p class="text-[10px] font-bold text-slate-400 uppercase">Partisipasi Lomba</p>
-              <p class="text-sm font-black text-white mt-1">${topComps ? topComps.u.name : '-'}</p>
-              <p class="text-lg font-black text-sky-300">${topComps ? topComps.st.compsCount : 0} lomba</p>
-            </div>
-            <div class="glass-panel rounded-2xl p-4">
-              <p class="text-[10px] font-bold text-slate-400 uppercase">Kelas Poin Tertinggi</p>
-              <p class="text-sm font-black text-white mt-1">${w.classes[0] ? `Kelas ${w.classes[0].kelas}` : '-'}</p>
-              <p class="text-lg font-black text-amber-300">${w.classes[0] ? w.classes[0].pts : 0} pt</p>
+            <div class="glass-panel rounded-2xl p-5 border border-amber-400/30 space-y-1">
+              <p class="text-[11px] font-black text-amber-300 uppercase">Poin Tertinggi</p>
+              <p class="text-xl font-black text-white">${topPts ? topPts.u.name : '-'}</p>
+              <p class="text-xs text-slate-400">${topPts ? `${topPts.st.totalPts} PTS` : '-'}</p>
             </div>
           </div>
         </div>
       `;
     }
 
-    function renderStudentProfile() {
-      const u = state.currentUser;
-      if (state.currentRole !== 'student' || !u) {
-        return placeholderPanel(
-          'Profil Siswa',
-          'Silakan Login menggunakan akun siswa untuk melihat dan mengedit bio, motto, serta sandi pribadi Anda. (Foto profil dikelola oleh Admin).'
-        );
-      }
-      const st = calcStudentStats(u, false);
-      const stAll = calcStudentStats(u, true);
+    function renderDocs() {
+      const students = state.users.filter(u => u.role === 'student');
+      const ranked = students.map(u => ({ u, st: calcStudentStats(u, false) })).sort((a, b) => b.st.totalPts - a.st.totalPts);
       return `
-        <div class="max-w-2xl mx-auto space-y-4">
-          <div class="glass-panel rounded-2xl p-5 flex flex-wrap items-center gap-4 border border-sky-500/30">
-            <div class="w-20 h-20 rounded-2xl bg-slate-800 border-2 border-amber-400/60 overflow-hidden flex items-center justify-center shrink-0">
-              ${u.photo ? `<img src="${u.photo}" alt="${u.name}" class="w-full h-full object-cover" />` : `<i class="fa-solid fa-user-graduate text-3xl text-sky-300"></i>`}
+        <div class="space-y-4">
+          <div class="glass-panel rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-black text-white">Dokumentasi & Laporan Kegiatan</h3>
+              <p class="text-[11px] text-slate-400">Ringkasan resmi ${state.activeEvent} siap cetak atau simpan PDF.</p>
             </div>
-            <div class="min-w-0 flex-1 space-y-1">
-              <h3 class="text-lg font-black text-white truncate">${u.name}</h3>
-              <p class="text-xs text-slate-300">Kelas <b class="text-sky-300">${u.kelas}</b> • Angkatan <b class="text-amber-300">${u.angkatan || '-'}</b> • Username: <code class="text-emerald-300">${u.username}</code></p>
-              <div class="flex flex-wrap gap-2 pt-1 text-[11px] font-bold">
-                <span class="px-2.5 py-0.5 rounded-full bg-brand-600/25 border border-brand-500/40 text-brand-300">Event: ${st.totalPts} pt</span>
-                <span class="px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300">All Time: ${stAll.totalPts} pt</span>
-                <span class="px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300">Menang: ${st.wins}</span>
-              </div>
-              <p class="text-[10px] text-amber-300/90 pt-0.5"><i class="fa-solid fa-lock mr-1"></i>Foto profil hanya dapat diubah oleh Admin.</p>
-            </div>
+            <button onclick="window.print()" class="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-xs font-bold">
+              <i class="fa-solid fa-print mr-1"></i>Cetak / PDF
+            </button>
           </div>
-
-          <div class="glass-panel rounded-2xl p-5 space-y-3">
-            <h4 class="text-xs font-black text-amber-300 uppercase">Edit Profil Pribadi</h4>
-            <label class="block space-y-1 text-xs">
-              <span class="text-slate-400">Bio Singkat</span>
-              <textarea id="prof-bio" rows="3" placeholder="Ceritakan singkat tentang hobi atau pengalaman lombamu..." class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white">${u.bio || ''}</textarea>
-            </label>
-            <label class="block space-y-1 text-xs">
-              <span class="text-slate-400">Motto Pribadi</span>
-              <input id="prof-motto" value="${u.motto || ''}" placeholder="mis: Sportif dalam bermain, juara dalam berprestasi!" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
-            </label>
-            <label class="block space-y-1 text-xs">
-              <span class="text-slate-400">Sandi Akun (Perubahan tercatat di Admin)</span>
-              <input id="prof-pass" type="text" value="${u.password || ''}" placeholder="Masukkan sandi baru" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-emerald-300 font-mono" />
-            </label>
-            <div class="flex justify-end pt-1">
-              <button onclick="saveStudentSelfProfile()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">
-                <i class="fa-solid fa-floppy-disk mr-1"></i>Simpan Profil
-              </button>
-            </div>
+          <div class="glass-panel rounded-2xl p-5 space-y-3 text-xs text-slate-200">
+            <h4 class="text-sm font-black text-amber-300">Rekap Juara Sementara</h4>
+            <ol class="list-decimal list-inside space-y-1">
+              ${ranked.slice(0, 5).map(r => `<li><b>${r.u.name}</b> (Kelas ${r.u.kelas}) — <span class="text-amber-300 font-bold">${r.st.totalPts} PTS</span></li>`).join('')}
+            </ol>
           </div>
         </div>
       `;
     }
 
-    function saveStudentSelfProfile() {
-      if (state.currentRole !== 'student' || !state.currentUser) return;
+    function renderProfile() {
+      if (state.currentRole !== 'student' || !state.currentUser) {
+        return placeholderPanel('Profil Siswa', 'Silakan Login sebagai Siswa untuk melihat dan memperbarui profil pribadi.');
+      }
+      const u = getUser(state.currentUser.id) || state.currentUser;
+      const st = calcStudentStats(u, false);
+      return `
+        <div class="glass-panel rounded-2xl p-5 max-w-2xl space-y-4">
+          <div class="flex items-center gap-4">
+            <div class="w-16 h-16 rounded-2xl bg-slate-800 border border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
+              ${u.photo ? `<img src="${u.photo}" alt="Foto" class="w-full h-full object-cover" />` : `<i class="fa-solid fa-user-graduate text-2xl text-sky-300"></i>`}
+            </div>
+            <div>
+              <h3 class="text-base font-black text-white">${u.name}</h3>
+              <p class="text-xs text-slate-400">Kelas ${u.kelas} • Angkatan ${u.angkatan || '-'} • ${st.totalPts} PTS</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 gap-3 text-xs">
+            <label class="space-y-1">
+              <span class="text-slate-400">Motto Pribadi</span>
+              <input id="prof-motto" value="${u.motto || ''}" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
+            </label>
+            <label class="space-y-1">
+              <span class="text-slate-400">Bio Singkat</span>
+              <textarea id="prof-bio" rows="3" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white">${u.bio || ''}</textarea>
+            </label>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="saveSelfProfile()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Simpan Profil</button>
+            <button onclick="openChangePasswordModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold">Ganti Sandi</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function saveSelfProfile() {
+      if (!state.currentUser) return;
       const u = getUser(state.currentUser.id);
-      if (!u) return;
-      const bio = (document.getElementById('prof-bio')?.value || '').trim();
-      const motto = (document.getElementById('prof-motto')?.value || '').trim();
-      const pass = (document.getElementById('prof-pass')?.value || '').trim();
-      if (!pass) return showToast('Sandi tidak boleh kosong.', 'error');
-      if (u.password !== pass) u.passwordUpdatedAt = new Date().toLocaleString('id-ID');
-      u.bio = bio;
-      u.motto = motto;
-      u.password = pass;
-      state.currentUser.bio = bio;
-      state.currentUser.motto = motto;
-      state.currentUser.password = pass;
-      showToast('Profil pribadi berhasil disimpan.', 'success');
+      if (u) {
+        u.motto = document.getElementById('prof-motto').value.trim();
+        u.bio = document.getElementById('prof-bio').value.trim();
+      }
+      showToast('Profil pribadi berhasil diperbarui.', 'success');
       renderAll();
     }
 
-    function renderAll(shouldSync = true) {
-      applyTheme(state.settings?.theme || 'default');
-      const eventLabel = document.getElementById('active-event-label');
-      if (eventLabel) eventLabel.textContent = state.activeEvent;
+    function renderDashboard() {
+      const students = state.users.filter(u => u.role === 'student');
+      const liveMatches = state.matches.filter(m => m.status === 'Live');
+      const doneMatches = state.matches.filter(m => m.status === 'Selesai');
+      const topStudents = students.map(u => ({ u, st: calcStudentStats(u, false) })).sort((a, b) => b.st.totalPts - a.st.totalPts).slice(0, 5);
+      return `
+        <div class="space-y-5">
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="glass-panel rounded-2xl p-4 border border-slate-700/80"><p class="text-[10px] font-bold text-slate-400 uppercase">Total Lomba</p><p class="text-2xl font-black text-white mt-1">${state.competitions.length}</p></div>
+            <div class="glass-panel rounded-2xl p-4 border border-slate-700/80"><p class="text-[10px] font-bold text-slate-400 uppercase">Peserta Siswa</p><p class="text-2xl font-black text-sky-300 mt-1">${students.length}</p></div>
+            <div class="glass-panel rounded-2xl p-4 border border-rose-500/30"><p class="text-[10px] font-bold text-rose-300 uppercase">Match Live</p><p class="text-2xl font-black text-rose-400 mt-1">${liveMatches.length}</p></div>
+            <div class="glass-panel rounded-2xl p-4 border border-emerald-500/30"><p class="text-[10px] font-bold text-emerald-300 uppercase">Match Selesai</p><p class="text-2xl font-black text-emerald-300 mt-1">${doneMatches.length}</p></div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div class="lg:col-span-7 glass-panel rounded-2xl p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-black text-white"><i class="fa-solid fa-fire text-rose-400 mr-2"></i>Jadwal Live & Terbaru</h3>
+                <button onclick="setMenu('schedule')" class="text-[11px] font-bold text-sky-300 hover:underline">Lihat Semua</button>
+              </div>
+              <div class="space-y-2.5">
+                ${state.matches.slice(0, 4).map(m => `
+                  <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div class="min-w-0">
+                      <p class="text-[10px] font-bold text-amber-300 uppercase">${getCompById(m.compId)?.name || m.compId} • ${m.title}</p>
+                      <p class="font-bold text-white truncate">${getParticipantLabel(m.p1)} vs ${getParticipantLabel(m.p2)}</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <span class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 font-black text-amber-300">${m.s1} - ${m.s2}</span>
+                      ${statusBadgeHtml(m.status)}
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="lg:col-span-5 glass-panel rounded-2xl p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-black text-white"><i class="fa-solid fa-trophy text-amber-400 mr-2"></i>Top 5 Klasemen</h3>
+                <button onclick="setMenu('standings')" class="text-[11px] font-bold text-amber-300 hover:underline">Klasemen</button>
+              </div>
+              <div class="space-y-2">
+                ${topStudents.map((r, i) => `
+                  <div class="rounded-xl bg-slate-900/80 border border-slate-800 px-3 py-2 flex items-center justify-between text-xs">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <span class="w-5 text-center font-black ${i < 3 ? 'text-amber-300' : 'text-slate-400'}">${i + 1}</span>
+                      <div class="min-w-0">
+                        <p class="font-bold text-white truncate">${r.u.name}</p>
+                        <p class="text-[10px] text-slate-400">Kelas ${r.u.kelas}</p>
+                      </div>
+                    </div>
+                    <span class="font-black text-amber-300">${r.st.totalPts} PTS</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+
+          <!-- Link Download File .JSON — Update Terbaru Keseluruhan (Dashboard Umum) -->
+          <div class="glass-panel rounded-2xl p-4 space-y-3 border border-amber-400/35 bg-[#07142a]/80">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-sm font-black text-amber-300 flex items-center gap-2">
+                <i class="fa-solid fa-sparkles"></i>
+                <span>Link Download File .JSON — Update Terbaru Keseluruhan</span>
+              </h3>
+              ${state.currentRole === 'admin' ? `
+                <button onclick="openGdriveJsonModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-sky-300 text-[10px] font-bold">
+                  <i class="fa-solid fa-pen mr-1"></i>Edit Link
+                </button>
+              ` : ''}
+            </div>
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <input id="gdrive-json-link-display" readonly value="${state.settings.gdriveJsonUrl || 'https://drive.google.com/file/d/1krS7E-CUbhkYN4zRZqoEPYQJG-0JuYKf/view?usp=sharing'}" class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950/90 border border-slate-700 text-xs font-semibold text-white truncate" />
+              <button onclick="copyGdriveJsonLink()" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black flex items-center justify-center gap-2 shrink-0 shadow-lg">
+                <i class="fa-regular fa-clipboard"></i> Copy Link
+              </button>
+            </div>
+            <p class="text-[11px] text-slate-400">Simpan link Google Drive tempat penyimpanan file .JSON terbaru untuk update manual.</p>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAll(shouldPush = true) {
       renderRoleBox();
       renderSidebarNav();
+      applyTheme(state.settings.theme);
+
+      const activeLabel = document.getElementById('active-event-label');
+      if (activeLabel) activeLabel.textContent = state.activeEvent;
+
       const meta = MENUS.find(m => m.id === activeMenu) || MENUS[0];
       const titleEl = document.getElementById('page-title');
       const subEl = document.getElementById('page-subtitle');
       if (titleEl) titleEl.textContent = meta.label;
       if (subEl) subEl.textContent = meta.sub;
-      const container = document.getElementById('app-content');
-      if (!container) return;
-      if (activeMenu === 'dashboard') container.innerHTML = renderDashboard();
-      else if (activeMenu === 'competitions') container.innerHTML = renderCompetitions();
-      else if (activeMenu === 'registration') container.innerHTML = renderRegistration();
-      else if (activeMenu === 'schedule') container.innerHTML = renderSchedule();
-      else if (activeMenu === 'guess') container.innerHTML = renderGuessAndVote();
-      else if (activeMenu === 'h2h') container.innerHTML = renderHeadToHead();
-      else if (activeMenu === 'standings') container.innerHTML = renderStandings();
-      else if (activeMenu === 'awards') container.innerHTML = renderAwards();
-      else if (activeMenu === 'records') container.innerHTML = renderRecords();
-      else if (activeMenu === 'docs') container.innerHTML = renderDocs();
-      else if (activeMenu === 'archive') container.innerHTML = renderArchive();
-      else if (activeMenu === 'profile') container.innerHTML = renderStudentProfile();
-      else if (activeMenu === 'accounts') container.innerHTML = renderAccounts();
-      else if (activeMenu === 'settings') container.innerHTML = renderSettings();
-      else container.innerHTML = renderDashboard();
 
-      // Sinkron otomatis ke penyimpanan lokal & Supabase Realtime setiap ada perubahan data
-      if (shouldSync) {
-        schedulePushToSupabase();
+      const content = document.getElementById('app-content');
+      if (!content) return;
+      if (activeMenu === 'dashboard') content.innerHTML = renderDashboard();
+      else if (activeMenu === 'competitions') content.innerHTML = renderCompetitions();
+      else if (activeMenu === 'registration') content.innerHTML = renderRegistration();
+      else if (activeMenu === 'schedule') content.innerHTML = renderSchedule();
+      else if (activeMenu === 'guess') content.innerHTML = renderGuessAndVote();
+      else if (activeMenu === 'h2h') content.innerHTML = renderHeadToHead();
+      else if (activeMenu === 'standings') content.innerHTML = renderStandings();
+      else if (activeMenu === 'awards') content.innerHTML = renderAwards();
+      else if (activeMenu === 'records') content.innerHTML = renderRecords();
+      else if (activeMenu === 'docs') content.innerHTML = renderDocs();
+      else if (activeMenu === 'archive') content.innerHTML = renderArchive();
+      else if (activeMenu === 'profile') content.innerHTML = renderProfile();
+      else if (activeMenu === 'accounts') content.innerHTML = renderAccounts();
+      else if (activeMenu === 'settings') content.innerHTML = renderSettings();
+      else content.innerHTML = renderDashboard();
+
+      if (shouldPush) schedulePushToSupabase();
+      syncMusicPlayerFromState(false);
+    }
+
+    async function bootstrapApp() {
+      loadSavedSupabaseConfig();
+      loadLocalStateBackup();
+      loadIntroVideoMeta();
+      loadMusicMetaFromStorage();
+      renderAll(false);
+      syncMusicPlayerFromState(false);
+      openIntroOverlay(false);
+
+      // 1. Auto-sync pertama jika URL & Anon Key Supabase sudah terpasang
+      if (initSupabaseClient()) {
+        await pullStateFromSupabase(false);
+        subscribeSupabaseRealtime();
       }
     }
 
-    window.addEventListener('DOMContentLoaded', async () => {
-      try { loadSavedSupabaseConfig(); } catch (e) {}
-      try { loadLocalStateBackup(); } catch (e) {}
-      try { loadIntroVideoMeta(); } catch (e) {}
-      try {
-        const savedDocs = localStorage.getItem('spenmamba_docs');
-        if (savedDocs && !state.docs) state.docs = JSON.parse(savedDocs);
-      } catch (e) {}
-      try { renderAll(false); } catch (e) { console.error(e); }
-      try {
-        if (initSupabaseClient()) {
-          await pullStateFromSupabase(false);
-          subscribeSupabaseRealtime();
-        }
-      } catch (e) {
-        console.error('Supabase init error:', e);
-      }
-      try { openIntroOverlay(true); } catch (e) { console.error(e); }
-    });
+    bootstrapApp();
   </script>
 </body>
 </html>
