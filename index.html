@@ -4226,7 +4226,7 @@ create policy "Allow anon read/write state" on public.spenmamba_state
       const doneMatches = state.matches.filter(m => m.status === 'Selesai');
       const w = getWinnersSummary(false);
       const isAdmin = state.currentRole === 'admin';
-      const driveUrl = (state.settings && state.settings.jsonDriveUrl) ? state.settings.jsonDriveUrl.trim() : '';
+      const driveUrl = ((state.settings && (state.settings.gdriveJsonUrl || state.settings.jsonDriveUrl)) || DEFAULT_GDRIVE_JSON_URL).trim();
       return `
         <div class="space-y-4">
           <!-- Panel Update Manual via JSON (Semua: Umum, Siswa, Admin) -->
@@ -4247,6 +4247,9 @@ create policy "Allow anon read/write state" on public.spenmamba_state
                 <i class="fa-solid fa-file-import"></i> Update dari JSON
                 <input type="file" accept=".json,application/json" class="hidden" onchange="importStateFromJson(event)" />
               </label>
+              <button onclick="copyGdriveJsonLink()" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black flex items-center gap-1.5 shadow-lg transition" title="Salin link Google Drive file .JSON yang diinput Admin">
+                <i class="fa-regular fa-clipboard"></i> Copy Link GDrive JSON
+              </button>
               ${driveUrl ? `
                 <a href="${driveUrl}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-sky-600/25 hover:bg-sky-600/40 border border-sky-500/40 text-sky-200 text-xs font-bold flex items-center gap-1.5 transition">
                   <i class="fa-brands fa-google-drive"></i> Ambil JSON di Drive
