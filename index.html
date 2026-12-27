@@ -3952,21 +3952,134 @@ create policy "Allow anon read/write state" on public.spenmamba_state
                     ${getParticipantAvatar(m.p2, 'w-6 h-6')}
                   </div>
                 </div>
-                ${isAdmin ? `
-                  <div class="flex items-center justify-end gap-2 pt-1 border-t border-slate-800/80">
-                    <button onclick="openEditMatchModal('${m.id}')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-[10px] font-bold" title="Edit Skor / Status / Link">
-                      <i class="fa-solid fa-pen mr-1"></i>Edit
-                    </button>
-                    <button onclick="deleteMatch('${m.id}')" class="px-2.5 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600/35 border border-rose-500/40 text-rose-300 text-[10px] font-bold" title="Hapus Pertandingan">
-                      <i class="fa-solid fa-trash mr-1"></i>Hapus
-                    </button>
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+                  <div class="flex items-center gap-2 text-[10px] text-slate-400">
+                    <span><i class="fa-regular fa-clock mr-1"></i>${m.date || 'Jadwal TBD'}</span>
+                    ${m.link ? `<span class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 font-bold"><i class="fa-solid fa-video mr-1"></i>Video</span>` : ''}
                   </div>
-                ` : ''}
+                  <div class="flex items-center gap-1.5">
+                    <button onclick="openMatchPreviewModal('${m.id}')" class="px-2.5 py-1 rounded-lg bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/40 text-sky-300 text-[10px] font-bold" title="Lihat Preview Pertandingan">
+                      <i class="fa-solid fa-eye mr-1"></i>Preview
+                    </button>
+                    ${isAdmin ? `
+                      <button onclick="openEditMatchModal('${m.id}')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-[10px] font-bold" title="Edit Skor / Status / Link">
+                        <i class="fa-solid fa-pen mr-1"></i>Edit
+                      </button>
+                      <button onclick="deleteMatch('${m.id}')" class="px-2.5 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600/35 border border-rose-500/40 text-rose-300 text-[10px] font-bold" title="Hapus Pertandingan">
+                        <i class="fa-solid fa-trash mr-1"></i>Hapus
+                      </button>
+                    ` : ''}
+                  </div>
+                </div>
               </div>
             `).join('')}
           </div>
         </div>
       `;
+    }
+
+
+    function jumpToH2HFromMatch(p1, p2) {
+      closeModal();
+      if (p1 && p2 && p1 !== 'BYE' && p2 !== 'BYE') {
+        h2hMode = 'individu';
+        h2hA = p1;
+        h2hB = p2;
+      }
+      setMenu('h2h');
+    }
+
+    function openMatchPreviewModal(matchId) {
+      const m = state.matches.find(x => x.id === matchId);
+      if (!m) return;
+      const comp = getCompById(m.compId);
+      const u1 = getUser(m.p1);
+      const u2 = getUser(m.p2);
+      const guesses = (state.guesses || []).filter(g => g.matchId === m.id);
+      const lastH2H = state.matches.filter(x =>
+        x.id !== m.id && x.status === 'Selesai' &&
+        ((x.p1 === m.p1 && x.p2 === m.p2) || (x.p1 === m.p2 && x.p2 === m.p1))
+      ).slice(0, 3);
+
+      let mediaHtml = '';
+      const rawLink = (m.link || '').trim();
+      if (rawLink) {
+        const yt = rawLink.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+        const gd = rawLink.match(/\/d\/([a-zA-Z0-9_-]+)/);
+        if (yt && yt[1]) {
+          mediaHtml = `<div class="rounded-xl overflow-hidden border border-slate-700 aspect-video bg-black"><iframe src="https://www.youtube.com/embed/${yt[1]}" class="w-full h-full border-0" allowfullscreen></iframe></div>`;
+        } else if (gd && gd[1]) {
+          mediaHtml = `<div class="rounded-xl overflow-hidden border border-slate-700 aspect-video bg-black"><iframe src="https://drive.google.com/file/d/${gd[1]}/preview" class="w-full h-full border-0" allow="autoplay"></iframe></div>`;
+        } else {
+          mediaHtml = `<a href="${rawLink}" target="_blank" rel="noopener" class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/40 text-sky-300 text-xs font-bold"><i class="fa-solid fa-up-right-from-square"></i>Buka Link Live / Highlight</a>`;
+        }
+      }
+
+      openModal(`
+        <div class="space-y-4">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <p class="text-[10px] font-black text-amber-300 uppercase tracking-wider">${comp ? comp.name : m.compId} • ${m.title}</p>
+              <h3 class="text-base font-black text-white">Preview Pertandingan</h3>
+              <p class="text-[11px] text-slate-400"><i class="fa-regular fa-clock mr-1"></i>${m.date || 'Jadwal TBD'}</p>
+            </div>
+            <div class="flex items-center gap-2">
+              ${statusBadgeHtml(m.status)}
+              <button onclick="closeModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+          </div>
+
+          <!-- Scoreboard VS -->
+          <div class="rounded-2xl bg-gradient-to-br from-[#0b234d] via-[#071834] to-[#051026] border border-amber-400/35 p-4 grid grid-cols-11 gap-2 items-center text-center">
+            <div class="col-span-4 space-y-1.5">
+              <div class="flex justify-center">${getParticipantAvatar(m.p1, 'w-14 h-14')}</div>
+              <p class="text-xs sm:text-sm font-black text-white truncate">${getParticipantLabel(m.p1)}</p>
+              <p class="text-[10px] text-sky-300 truncate">${getParticipantSub(m.p1)}</p>
+            </div>
+            <div class="col-span-3 space-y-1">
+              <span class="inline-block px-3 py-1.5 rounded-xl bg-slate-950/90 border border-amber-400/50 text-amber-300 font-black text-lg sm:text-xl">${m.s1} - ${m.s2}</span>
+              <p class="text-[9px] font-bold text-slate-400 uppercase tracking-widest">${m.status === 'Selesai' ? 'Skor Akhir' : m.status === 'Live' ? 'Skor Live' : 'VS'}</p>
+            </div>
+            <div class="col-span-4 space-y-1.5">
+              <div class="flex justify-center">${getParticipantAvatar(m.p2, 'w-14 h-14')}</div>
+              <p class="text-xs sm:text-sm font-black text-white truncate">${getParticipantLabel(m.p2)}</p>
+              <p class="text-[10px] text-sky-300 truncate">${getParticipantSub(m.p2)}</p>
+            </div>
+          </div>
+
+          ${mediaHtml}
+
+          <!-- Info Ringkas: Tebakan Skor & Riwayat H2H -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3 space-y-1.5">
+              <p class="text-[10px] font-black text-amber-300 uppercase"><i class="fa-solid fa-bullseye mr-1"></i>Tebakan Skor (${guesses.length})</p>
+              ${guesses.length === 0 ? '<p class="text-[11px] text-slate-500">Belum ada tebakan skor.</p>' : guesses.slice(0, 4).map(g => {
+                const gu = getUser(g.userId);
+                return `<div class="flex items-center justify-between text-[11px]"><span class="text-slate-300 truncate">${gu ? gu.name : 'Siswa'}</span><span class="font-black text-sky-300">${g.s1} - ${g.s2}</span></div>`;
+              }).join('')}
+            </div>
+            <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3 space-y-1.5">
+              <p class="text-[10px] font-black text-emerald-300 uppercase"><i class="fa-solid fa-clock-rotate-left mr-1"></i>Pertemuan Sebelumnya</p>
+              ${lastH2H.length === 0 ? '<p class="text-[11px] text-slate-500">Belum ada pertemuan selesai.</p>' : lastH2H.map(h => `
+                <div class="flex items-center justify-between text-[11px] gap-2">
+                  <span class="text-slate-300 truncate">${h.title}</span>
+                  <span class="font-black text-amber-300 shrink-0">${h.s1} - ${h.s2}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
+            <button onclick="jumpToH2HFromMatch('${m.p1}','${m.p2}')" class="px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-300 text-xs font-bold">
+              <i class="fa-solid fa-bolt mr-1"></i>Lihat Head to Head
+            </button>
+            <div class="flex items-center gap-2">
+              <button onclick="closeModal();setMenu('guess')" class="px-3 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-xs font-bold">Tebak Skor</button>
+              <button onclick="closeModal()" class="px-3 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">Tutup</button>
+            </div>
+          </div>
+        </div>
+      `);
     }
 
     function deleteMatch(matchId) {
@@ -4005,6 +4118,16 @@ create policy "Allow anon read/write state" on public.spenmamba_state
               <option value="Selesai" ${m.status === 'Selesai' ? 'selected' : ''}>Selesai</option>
             </select>
           </label>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <label class="space-y-1">
+              <span class="text-slate-400">Waktu / Tanggal</span>
+              <input id="em-date" value="${m.date || ''}" placeholder="mis: 2026-12-20 08:00" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
+            </label>
+            <label class="space-y-1">
+              <span class="text-slate-400">Link Live / Highlight (Opsional)</span>
+              <input id="em-link" value="${m.link || ''}" placeholder="https://youtube.com/..." class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
+            </label>
+          </div>
           <div class="flex justify-end gap-2 pt-2">
             <button onclick="closeModal()" class="px-3 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300">Batal</button>
             <button onclick="saveEditMatch('${m.id}')" class="px-4 py-2 rounded-xl bg-emerald-600 text-xs font-bold text-white">Simpan</button>
@@ -4019,6 +4142,10 @@ create policy "Allow anon read/write state" on public.spenmamba_state
       m.s1 = parseInt(document.getElementById('em-s1').value || '0', 10);
       m.s2 = parseInt(document.getElementById('em-s2').value || '0', 10);
       m.status = document.getElementById('em-status').value;
+      const dEl = document.getElementById('em-date');
+      const lEl = document.getElementById('em-link');
+      if (dEl) m.date = dEl.value.trim() || 'TBD';
+      if (lEl) m.link = lEl.value.trim();
       closeModal();
       showToast('Skor pertandingan diperbarui & tersinkron ke klasemen.', 'success');
       renderAll();
