@@ -178,6 +178,9 @@
             <button id="edit-active-event-btn" onclick="openEditActiveEventModal()" class="hidden ml-1 px-1.5 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 transition" title="Ganti / Edit Nama Event Aktif">
               <i class="fa-solid fa-pen text-[9px]"></i>
             </button>
+            <button id="add-new-event-header-btn" onclick="openAddNewEventModal()" class="hidden ml-1 px-2 py-0.5 rounded-full bg-amber-500/25 hover:bg-amber-500/40 text-amber-200 border border-amber-400/40 transition font-bold text-[10px]" title="Tambah Event Baru">
+              <i class="fa-solid fa-plus mr-0.5 text-[9px]"></i> Event
+            </button>
           </span>
         </div>
       </header>
@@ -2209,6 +2212,7 @@
       const box = document.getElementById('role-status-box');
       const uploadBtn = document.getElementById('music-upload-btn');
       const editEventBtn = document.getElementById('edit-active-event-btn');
+      const addEventHeaderBtn = document.getElementById('add-new-event-header-btn');
       if (uploadBtn) {
         if (state.currentRole === 'admin') uploadBtn.classList.remove('hidden');
         else uploadBtn.classList.add('hidden');
@@ -2216,6 +2220,10 @@
       if (editEventBtn) {
         if (state.currentRole === 'admin') editEventBtn.classList.remove('hidden');
         else editEventBtn.classList.add('hidden');
+      }
+      if (addEventHeaderBtn) {
+        if (state.currentRole === 'admin') addEventHeaderBtn.classList.remove('hidden');
+        else addEventHeaderBtn.classList.add('hidden');
       }
       if (!box) return;
       if (state.currentRole === 'admin') {
@@ -2394,6 +2402,120 @@
       renderAll();
     }
 
+    function openAddNewEventModal() {
+      if (state.currentRole !== 'admin') return;
+      openModal(`
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-white"><i class="fa-solid fa-calendar-plus text-emerald-400 mr-2"></i>Tambah Event Baru</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+          </div>
+          <p class="text-[11px] text-slate-400">Buat event baru untuk periode berikutnya (misalnya <b>Clasmeet Semester 2 TP.2026/2027</b> atau <b>HUT RI ke-82 Tahun 2027</b>).</p>
+          <label class="block space-y-1 text-xs">
+            <span class="text-slate-300 font-semibold">Nama Event Baru</span>
+            <input id="new-event-name-input" value="" placeholder="mis: Clasmeet Semester 2 TP.2026/2027" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white" />
+          </label>
+          <div class="space-y-2 pt-1 text-xs">
+            <p class="text-slate-300 font-semibold">Pilih Aksi untuk Event Sebelumnya (${state.activeEvent}):</p>
+            <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-900/90 border border-amber-400/35 cursor-pointer">
+              <input type="radio" name="new-event-mode" value="archive_and_new" checked class="mt-0.5 accent-amber-400" onchange="toggleNewEventResetBox(true)" />
+              <div>
+                <span class="font-bold text-amber-300">Arsipkan event lama & mulai event baru</span>
+                <p class="text-[10px] text-slate-400 mt-0.5">Data event lama disimpan permanen ke Arsip Event dan terhubung ke klasemen All Time.</p>
+              </div>
+            </label>
+            <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-900/90 border border-sky-500/30 cursor-pointer">
+              <input type="radio" name="new-event-mode" value="switch_only" class="mt-0.5 accent-sky-400" onchange="toggleNewEventResetBox(false)" />
+              <div>
+                <span class="font-bold text-sky-300">Tambah sebagai event baru saja & langsung aktifkan</span>
+                <p class="text-[10px] text-slate-400 mt-0.5">Mengganti nama Event Aktif sekarang tanpa mengarsipkan event sebelumnya.</p>
+              </div>
+            </label>
+          </div>
+          <div id="new-event-reset-box">
+            <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-900/90 border border-emerald-500/30 cursor-pointer text-xs">
+              <input id="new-event-reset-cb" type="checkbox" checked class="mt-0.5 accent-emerald-400 rounded" />
+              <div>
+                <span class="font-bold text-emerald-300">Reset jadwal, skor, tebak skor & voting untuk event baru</span>
+                <p class="text-[10px] text-slate-400 mt-0.5">Mengosongkan pertandingan, nilai juri, tebakan skor & voting. Data siswa, akun, kelas & logo tetap aman.</p>
+              </div>
+            </label>
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button onclick="closeModal()" class="px-3 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300">Batal</button>
+            <button onclick="saveAddNewEvent()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-black text-white">Simpan & Aktifkan</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function toggleNewEventResetBox(show) {
+      const box = document.getElementById('new-event-reset-box');
+      if (box) box.style.display = show ? 'block' : 'none';
+    }
+
+    function saveAddNewEvent() {
+      const newName = (document.getElementById('new-event-name-input')?.value || '').trim();
+      if (!newName) return showToast('Nama event baru tidak boleh kosong.', 'error');
+      const mode = document.querySelector('input[name="new-event-mode"]:checked')?.value || 'archive_and_new';
+
+      if (mode === 'archive_and_new') {
+        const shouldReset = document.getElementById('new-event-reset-cb')?.checked === true;
+        const students = state.users.filter(u => u.role === 'student');
+        const snapshotBoys = students
+          .filter(u => (u.gender || 'L') === 'L')
+          .map(u => ({ name: u.name, kelas: u.kelas, angkatan: u.angkatan || '-', pts: calcStudentStats(u, false).totalPts }))
+          .sort((a, b) => b.pts - a.pts);
+        const snapshotGirls = students
+          .filter(u => (u.gender || 'L') === 'P')
+          .map(u => ({ name: u.name, kelas: u.kelas, angkatan: u.angkatan || '-', pts: calcStudentStats(u, false).totalPts }))
+          .sort((a, b) => b.pts - a.pts);
+        const classMap = {};
+        students.forEach(u => {
+          const pts = calcStudentStats(u, false).totalPts;
+          if (!classMap[u.kelas]) classMap[u.kelas] = { kelas: u.kelas, anggota: 0, pts: 0 };
+          classMap[u.kelas].anggota++;
+          classMap[u.kelas].pts += pts;
+        });
+        const snapshotClasses = Object.values(classMap).sort((a, b) => b.pts - a.pts);
+
+        const newArc = {
+          id: 'arc-' + Date.now(),
+          eventName: state.activeEvent,
+          archivedAt: new Date().toLocaleString('id-ID'),
+          totalComps: state.competitions.length,
+          totalMatches: state.matches.length,
+          matchesSnapshot: JSON.parse(JSON.stringify(state.matches)),
+          topBoys: snapshotBoys.slice(0, 3),
+          topGirls: snapshotGirls.slice(0, 3),
+          topClasses: snapshotClasses.slice(0, 3)
+        };
+        state.archives.unshift(newArc);
+        selectedArchiveId = newArc.id;
+        state.activeEvent = newName;
+        if (shouldReset) {
+          state.matches = [];
+          state.guesses = [];
+          state.votes = [];
+          state.competitions.forEach(c => {
+            c.juryScores = {};
+          });
+        }
+        closeModal();
+        showToast(
+          shouldReset
+            ? `Event lama diarsipkan & "${newName}" dimulai dalam kondisi bersih!`
+            : `Event lama diarsipkan & "${newName}" diaktifkan!`,
+          'success'
+        );
+      } else {
+        state.activeEvent = newName;
+        closeModal();
+        showToast(`Event baru "${newName}" berhasil diaktifkan!`, 'success');
+      }
+      renderAll();
+    }
+
     function openArchiveEventModal() {
       openModal(`
         <div class="space-y-3">
@@ -2504,9 +2626,14 @@
               <p class="text-[11px] text-slate-400">Semua catatan tetap tersimpan meski kelas/siswa berganti atau dinonaktifkan. Seluruh klasemen <b class="text-amber-300">All Time</b> tetap lanjut tanpa terhapus.</p>
             </div>
             ${isAdmin ? `
-              <button onclick="openArchiveEventModal()" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black">
-                <i class="fa-solid fa-box-archive mr-1"></i>Arsipkan Event Aktif
-              </button>
+              <div class="flex flex-wrap items-center gap-2">
+                <button onclick="openAddNewEventModal()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-lg">
+                  <i class="fa-solid fa-plus mr-1"></i>Tambah Event
+                </button>
+                <button onclick="openArchiveEventModal()" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black">
+                  <i class="fa-solid fa-box-archive mr-1"></i>Arsipkan Event Aktif
+                </button>
+              </div>
             ` : ''}
           </div>
 
