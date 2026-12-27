@@ -162,6 +162,12 @@
             <i id="public-sync-icon" class="fa-solid fa-rotate text-[10px]"></i>
             <span>Sinkron</span>
           </button>
+          <!-- Tombol Update Manual JSON (Semua: Umum, Siswa, Admin) -->
+          <label class="cursor-pointer px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-500/20 hover:bg-amber-500/35 text-amber-300 border border-amber-400/40 flex items-center gap-1.5 transition" title="Upload file .json terbaru untuk memperbarui data">
+            <i class="fa-solid fa-file-import text-[10px]"></i>
+            <span>Update JSON</span>
+            <input type="file" accept=".json,application/json" class="hidden" onchange="importStateFromJson(event)" />
+          </label>
           <span class="px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5">
             <i class="fa-solid fa-circle text-[8px] animate-pulse"></i> Event Aktif: <span id="active-event-label">Clasmeet Semester 1 TP.2026/2027</span>
             <button id="edit-active-event-btn" onclick="openEditActiveEventModal()" class="hidden ml-1 px-1.5 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 transition" title="Ganti / Edit Nama Event Aktif">
@@ -378,10 +384,28 @@
       const curRole = state.currentRole;
       const savedUrl = state.settings.supabaseUrl;
       const savedKey = state.settings.supabaseAnonKey;
+      const prevIntroUrl = state.settings?.introVideoUrl || '';
+      const prevIntroName = state.settings?.introVideoName || '';
+      const prevIntroPath = state.settings?.introVideoStoragePath || '';
+      const savedIntroUrl = state.settings?.introVideoUrl || '';
+      const savedIntroName = state.settings?.introVideoName || '';
+      const savedIntroPath = state.settings?.introVideoStoragePath || '';
       Object.assign(state, payload);
       if (!state.settings) state.settings = {};
       if (!state.settings.supabaseUrl && savedUrl) state.settings.supabaseUrl = savedUrl;
       if (!state.settings.supabaseAnonKey && savedKey) state.settings.supabaseAnonKey = savedKey;
+      // Pertahankan video intro jika payload remote kosong agar tidak hilang saat sinkron/refresh
+      if (!state.settings.introVideoUrl && savedIntroUrl && !savedIntroUrl.startsWith('blob:')) {
+        state.settings.introVideoUrl = savedIntroUrl;
+      }
+      if (!state.settings.introVideoName && savedIntroName) state.settings.introVideoName = savedIntroName;
+      if (!state.settings.introVideoStoragePath && savedIntroPath) state.settings.introVideoStoragePath = savedIntroPath;
+      if (state.settings.introVideoUrl && !state.settings.introVideoUrl.startsWith('blob:')) {
+        saveIntroVideoMeta();
+      }
+      if (!state.settings.introVideoUrl && prevIntroUrl) state.settings.introVideoUrl = prevIntroUrl;
+      if (!state.settings.introVideoName && prevIntroName) state.settings.introVideoName = prevIntroName;
+      if (!state.settings.introVideoStoragePath && prevIntroPath) state.settings.introVideoStoragePath = prevIntroPath;
       state.currentUser = curUser ? (state.users.find(u => u.id === curUser.id) || curUser) : null;
       state.currentRole = curRole;
       if (updatedAt) {
@@ -2511,6 +2535,7 @@ create policy "Allow anon read/write state" on public.spenmamba_state
       if (document.getElementById('intro-press-text-input')) {
         state.settings.introPressText = document.getElementById('intro-press-text-input').value.trim() || 'PRESS ANY KEY TO SKIP';
       }
+      saveIntroVideoMeta();
 
       // 2. Supabase config
       if (document.getElementById('sb-url') && document.getElementById('sb-key')) {
@@ -2571,18 +2596,25 @@ create policy "Allow anon read/write state" on public.spenmamba_state
     const INTRO_VIDEO_META_KEY = 'spenmamba_intro_video_meta_v1';
 
     function isIntroSeen() {
-      try { return sessionStorage.getItem('spenmamba_intro_seen') === '1'; } catch (e) { return false; }
+      return false;
     }
     function markIntroSeen() {
-      try { sessionStorage.setItem('spenmamba_intro_seen', '1'); } catch (e) {}
+      try { sessionStorage.removeItem('spenmamba_intro_seen'); } catch (e) {}
     }
 
     function saveIntroVideoMeta() {
       try {
+        const existingRaw = localStorage.getItem(INTRO_VIDEO_META_KEY);
+        const existing = existingRaw ? JSON.parse(existingRaw) : {};
+        const urlToSave = (state.settings.introVideoUrl && !state.settings.introVideoUrl.startsWith('blob:'))
+          ? state.settings.introVideoUrl
+          : (existing.url || '');
         localStorage.setItem(INTRO_VIDEO_META_KEY, JSON.stringify({
-          url: state.settings.introVideoUrl || '',
-          name: state.settings.introVideoName || '',
-          storagePath: state.settings.introVideoStoragePath || ''
+          url: urlToSave,
+          name: state.settings.introVideoName || existing.name || '',
+          storagePath: state.settings.introVideoStoragePath || existing.storagePath || '',
+          enabled: typeof state.settings.introEnabled === 'boolean' ? state.settings.introEnabled : true,
+          pressText: state.settings.introPressText || 'PRESS ANY KEY TO SKIP'
         }));
       } catch (e) {}
     }
@@ -2592,14 +2624,20 @@ create policy "Allow anon read/write state" on public.spenmamba_state
         const raw = localStorage.getItem(INTRO_VIDEO_META_KEY);
         if (!raw) return;
         const meta = JSON.parse(raw);
-        if (!state.settings.introVideoUrl && meta.url && !meta.url.startsWith('blob:')) {
+        if (meta.url && !meta.url.startsWith('blob:')) {
           state.settings.introVideoUrl = meta.url;
         }
-        if (!state.settings.introVideoName && meta.name) {
+        if (meta.name) {
           state.settings.introVideoName = meta.name;
         }
-        if (!state.settings.introVideoStoragePath && meta.storagePath) {
+        if (meta.storagePath) {
           state.settings.introVideoStoragePath = meta.storagePath;
+        }
+        if (typeof meta.enabled === 'boolean') {
+          state.settings.introEnabled = meta.enabled;
+        }
+        if (meta.pressText) {
+          state.settings.introPressText = meta.pressText;
         }
       } catch (e) {}
     }
@@ -2782,6 +2820,107 @@ create policy "Allow anon read/write state" on public.spenmamba_state
       if (introStage === 'video') dismissIntroOverlay();
     });
 
+    
+    // =========================================================================
+    // LINK GOOGLE DRIVE .JSON & UPDATE MANUAL .JSON
+    // =========================================================================
+    const DEFAULT_GDRIVE_JSON_URL = 'https://drive.google.com/file/d/1krS7E-CUbhkYN4zRZqoEPYQJG-0JuYKf/view?usp=sharing';
+
+    function copyGdriveJsonLink() {
+      const url = (state.settings.gdriveJsonUrl || DEFAULT_GDRIVE_JSON_URL).trim();
+      const input = document.getElementById('gdrive-json-link-display');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => {
+          showToast('Link Google Drive .JSON berhasil disalin!', 'success');
+        }).catch(() => {
+          if (input) { input.select(); document.execCommand('copy'); }
+          showToast('Link Google Drive .JSON berhasil disalin!', 'success');
+        });
+      } else if (input) {
+        input.select();
+        document.execCommand('copy');
+        showToast('Link Google Drive .JSON berhasil disalin!', 'success');
+      }
+    }
+
+    function openGdriveJsonModal() {
+      const cur = state.settings.gdriveJsonUrl || DEFAULT_GDRIVE_JSON_URL;
+      openModal(`
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-white">Ubah Link Google Drive .JSON</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+          </div>
+          <p class="text-[11px] text-slate-400">Masukkan link Google Drive tempat penyimpanan file .JSON update terbaru.</p>
+          <input id="edit-gdrive-json-input" value="${cur}" placeholder="https://drive.google.com/file/d/.../view?usp=sharing" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white" />
+          <div class="flex justify-end gap-2 pt-2">
+            <button onclick="closeModal()" class="px-3 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300">Batal</button>
+            <button onclick="saveGdriveJsonUrl()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white">Simpan Link</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function saveGdriveJsonUrl() {
+      const val = (document.getElementById('edit-gdrive-json-input')?.value || '').trim();
+      if (!val) return showToast('Link Google Drive tidak boleh kosong.', 'error');
+      state.settings.gdriveJsonUrl = val;
+      saveLocalStateBackup();
+      schedulePushToSupabase();
+      closeModal();
+      showToast('Link Google Drive .JSON berhasil diperbarui!', 'success');
+      renderAll(false);
+    }
+
+    function exportManualJsonBackup() {
+      const payload = buildSafeSyncPayload();
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const stamp = new Date().toISOString().slice(0, 10);
+      a.download = `piala-spenmaba-backup-${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('File backup .JSON berhasil diunduh.', 'success');
+    }
+
+    function importManualJsonBackup(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!parsed || typeof parsed !== 'object') {
+            return showToast('Format file .JSON tidak valid.', 'error');
+          }
+          const curUser = state.currentUser;
+          const curRole = state.currentRole;
+          const savedIntroUrl = state.settings?.introVideoUrl || '';
+          const savedUrl = state.settings?.supabaseUrl || '';
+          const savedKey = state.settings?.supabaseAnonKey || '';
+          Object.assign(state, parsed);
+          if (!state.settings) state.settings = {};
+          if (!state.settings.introVideoUrl && savedIntroUrl) state.settings.introVideoUrl = savedIntroUrl;
+          if (!state.settings.supabaseUrl && savedUrl) state.settings.supabaseUrl = savedUrl;
+          if (!state.settings.supabaseAnonKey && savedKey) state.settings.supabaseAnonKey = savedKey;
+          state.currentUser = curUser ? (state.users.find(u => u.id === curUser.id) || curUser) : null;
+          state.currentRole = curRole;
+          saveIntroVideoMeta();
+          saveLocalStateBackup();
+          schedulePushToSupabase();
+          showToast(`Update manual dari "${file.name}" berhasil diterapkan!`, 'success');
+          renderAll(false);
+        } catch (err) {
+          showToast(`Gagal membaca file .JSON: ${err.message}`, 'error');
+        }
+      };
+      reader.readAsText(file);
+    }
+
     function renderSettings() {
       const isAdmin = state.currentRole === 'admin';
       if (!isAdmin) {
@@ -2937,6 +3076,41 @@ create policy "Allow anon read/write state" on public.spenmamba_state
                 <span class="text-slate-400">Konfirmasi Sandi Baru</span>
                 <input id="admin-confirm-pass" type="password" placeholder="Ulangi sandi baru" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
               </label>
+            </div>
+          </div>
+
+
+          <!-- Link Download File .JSON — Update Terbaru Keseluruhan & Update Manual JSON -->
+          <div class="glass-panel rounded-2xl p-4 space-y-3 border border-amber-400/35 bg-[#07142a]/80">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="space-y-0.5">
+                <h3 class="text-sm font-black text-amber-300 flex items-center gap-2">
+                  <i class="fa-solid fa-sparkles"></i>
+                  <span>Link Download File .JSON — Update Terbaru Keseluruhan</span>
+                </h3>
+                <p class="text-[11px] text-slate-400">Simpan link Google Drive tempat penyimpanan file .JSON, atau lakukan export/import update manual JSON.</p>
+              </div>
+              <button onclick="openGdriveJsonModal()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-sky-300 text-xs font-bold">
+                <i class="fa-solid fa-pen mr-1"></i>Ubah Link GDrive
+              </button>
+            </div>
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <input id="gdrive-json-link-display" readonly value="${state.settings.gdriveJsonUrl || 'https://drive.google.com/file/d/1krS7E-CUbhkYN4zRZqoEPYQJG-0JuYKf/view?usp=sharing'}" class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950/90 border border-slate-700 text-xs font-semibold text-white truncate" />
+              <button onclick="copyGdriveJsonLink()" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black flex items-center justify-center gap-2 shrink-0 shadow-lg">
+                <i class="fa-regular fa-clipboard"></i> Copy Link
+              </button>
+            </div>
+            <div class="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+              <span class="text-[11px] font-bold text-slate-300"><i class="fa-solid fa-file-code text-emerald-400 mr-1"></i>Update Manual File .JSON</span>
+              <div class="flex flex-wrap items-center gap-2">
+                <button onclick="exportManualJsonBackup()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">
+                  <i class="fa-solid fa-download mr-1"></i>Download .JSON
+                </button>
+                <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold">
+                  <i class="fa-solid fa-upload mr-1"></i>Import / Update Manual .JSON
+                  <input type="file" accept=".json,application/json" class="hidden" onchange="importManualJsonBackup(event)" />
+                </label>
+              </div>
             </div>
           </div>
 
@@ -3971,13 +4145,124 @@ create policy "Allow anon read/write state" on public.spenmamba_state
       `;
     }
 
+
+    // =========================================================================
+    // UPDATE MANUAL VIA FILE JSON (ADMIN EXPORT → DRIVE → UMUM/SISWA IMPORT)
+    // =========================================================================
+    function exportStateToJson() {
+      try {
+        const payload = buildSafeSyncPayload();
+        const jsonStr = JSON.stringify(payload, null, 2);
+        const blob = new Blob([jsonStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const dateStr = new Date().toISOString().slice(0, 10);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `piala-spenmamba-update-${dateStr}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('File JSON berhasil diunduh! Silakan upload ke Google Drive untuk dibagikan.', 'success');
+      } catch (err) {
+        showToast(`Gagal mengekspor JSON: ${err.message || err}`, 'error');
+      }
+    }
+
+    function importStateFromJson(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!parsed || (!Array.isArray(parsed.users) && !Array.isArray(parsed.competitions))) {
+            showToast('Format file JSON tidak valid atau bukan file update PIALA SPENMAMBA.', 'error');
+            event.target.value = '';
+            return;
+          }
+          applyRemotePayload(parsed, new Date().toISOString());
+          updateSyncBadge('connected', 'Update JSON');
+          renderAll(false);
+          showToast(`Data berhasil diperbarui dari file "${file.name}"!`, 'success');
+        } catch (err) {
+          showToast(`Gagal membaca file JSON: ${err.message || err}`, 'error');
+        } finally {
+          event.target.value = '';
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function openJsonDriveModal() {
+      if (state.currentRole !== 'admin') return;
+      openModal(`
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-white">Link Google Drive File Update JSON</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+          </div>
+          <p class="text-[11px] text-slate-400">Masukkan link Google Drive tempat Anda meng-upload file <b>.json</b> terbaru. Pengguna Umum & Siswa dapat mengklik tombol <b>Ambil JSON di Drive</b> dari Dashboard.</p>
+          <input id="json-drive-url-input" value="${state.settings.jsonDriveUrl || ''}" placeholder="https://drive.google.com/..." class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white" />
+          <div class="flex justify-end gap-2 pt-2">
+            <button onclick="closeModal()" class="px-3 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300">Batal</button>
+            <button onclick="saveJsonDriveUrl()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white">Simpan Link</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function saveJsonDriveUrl() {
+      const val = (document.getElementById('json-drive-url-input')?.value || '').trim();
+      state.settings.jsonDriveUrl = val;
+      closeModal();
+      showToast(val ? 'Link Google Drive file JSON berhasil disimpan.' : 'Link Google Drive dikosongkan.', 'success');
+      renderAll();
+    }
+
     function renderDashboard() {
       const students = state.users.filter(u => u.role === 'student');
       const liveMatches = state.matches.filter(m => m.status === 'Live');
       const doneMatches = state.matches.filter(m => m.status === 'Selesai');
       const w = getWinnersSummary(false);
+      const isAdmin = state.currentRole === 'admin';
+      const driveUrl = (state.settings && state.settings.jsonDriveUrl) ? state.settings.jsonDriveUrl.trim() : '';
       return `
         <div class="space-y-4">
+          <!-- Panel Update Manual via JSON (Semua: Umum, Siswa, Admin) -->
+          <div class="glass-panel rounded-2xl p-4 border border-amber-400/30 flex flex-wrap items-center justify-between gap-3">
+            <div class="space-y-0.5 min-w-0">
+              <h4 class="text-xs font-black text-amber-300 uppercase flex items-center gap-1.5">
+                <i class="fa-solid fa-file-code"></i> Update Data Manual (JSON)
+              </h4>
+              <p class="text-[11px] text-slate-300">
+                ${isAdmin
+                  ? 'Unduh file <b>.json</b> untuk disimpan ke Google Drive, atau unggah file <b>.json</b> untuk memperbarui data.'
+                  : 'Unduh file <b>.json</b> terbaru dari Google Drive (jika disediakan Admin), lalu unggah di sini untuk memperbarui tampilan.'}
+              </p>
+              ${state.settings?.lastSyncAt ? `<p class="text-[10px] text-emerald-300">Pembaruan terakhir: ${state.settings.lastSyncAt}</p>` : ''}
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="cursor-pointer px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black flex items-center gap-1.5 shadow-lg transition">
+                <i class="fa-solid fa-file-import"></i> Update dari JSON
+                <input type="file" accept=".json,application/json" class="hidden" onchange="importStateFromJson(event)" />
+              </label>
+              ${driveUrl ? `
+                <a href="${driveUrl}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-sky-600/25 hover:bg-sky-600/40 border border-sky-500/40 text-sky-200 text-xs font-bold flex items-center gap-1.5 transition">
+                  <i class="fa-brands fa-google-drive"></i> Ambil JSON di Drive
+                </a>
+              ` : ''}
+              ${isAdmin ? `
+                <button onclick="exportStateToJson()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg transition">
+                  <i class="fa-solid fa-download"></i> Download JSON (Admin)
+                </button>
+                <button onclick="openJsonDriveModal()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5 transition" title="Atur Link Google Drive tempat upload JSON">
+                  <i class="fa-solid fa-link"></i> Link Drive
+                </button>
+              ` : ''}
+            </div>
+          </div>
+
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div class="glass-panel rounded-2xl p-4">
               <p class="text-[11px] text-slate-400 font-semibold">Total Lomba</p>
@@ -4201,7 +4486,6 @@ create policy "Allow anon read/write state" on public.spenmamba_state
         if (savedDocs && !state.docs) state.docs = JSON.parse(savedDocs);
       } catch (e) {}
       try { renderAll(false); } catch (e) { console.error(e); }
-      try { openIntroOverlay(false); } catch (e) { console.error(e); }
       try {
         if (initSupabaseClient()) {
           await pullStateFromSupabase(false);
@@ -4210,6 +4494,7 @@ create policy "Allow anon read/write state" on public.spenmamba_state
       } catch (e) {
         console.error('Supabase init error:', e);
       }
+      try { openIntroOverlay(true); } catch (e) { console.error(e); }
     });
   </script>
 </body>
