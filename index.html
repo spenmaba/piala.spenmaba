@@ -179,8 +179,8 @@
     // =========================================================================
     // KONFIGURASI DEFAULT SUPABASE (ISI AGAR MODE UMUM LANGSUNG AUTO-SYNC)
     // =========================================================================
-    const DEFAULT_SUPABASE_URL = 'https://lxddghmaixcwjuzbpmfi.supabase.co';
-    const DEFAULT_SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx4ZGRnaG1haXhjd2p1emJwbWZpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgyMTMyNDcsImV4cCI6MjExMzc4OTI0N30.VqDvAJMS2wqM6Zob6JGY2V4AmrQHFFyGcO6qvHA8Pl4';
+    const DEFAULT_SUPABASE_URL = 'https://qujmwoivsaioajjcjhps.supabase.co';
+    const DEFAULT_SUPABASE_ANON_KEY = '';
     const SB_CONFIG_STORAGE_KEY = 'spenmamba_sb_config_v1';
     const LOCAL_STATE_BACKUP_KEY = 'spenmamba_local_state_v1';
 
@@ -321,8 +321,10 @@
         const raw = localStorage.getItem(SB_CONFIG_STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed && parsed.url) state.settings.supabaseUrl = parsed.url;
-          if (parsed && parsed.key) state.settings.supabaseAnonKey = parsed.key;
+          if (parsed && parsed.url && parsed.url.includes('qujmwoivsaioajjcjhps')) {
+            state.settings.supabaseUrl = parsed.url;
+            if (parsed.key) state.settings.supabaseAnonKey = parsed.key;
+          }
         }
       } catch (e) {}
       if (!state.settings.supabaseUrl && DEFAULT_SUPABASE_URL) {
@@ -445,6 +447,24 @@
             payload,
             updated_at: new Date().toISOString()
           });
+        if (!error && Array.isArray(state.users) && state.users.length) {
+          const userRows = state.users.map(u => ({
+            id: u.id,
+            username: u.username,
+            password: u.password,
+            name: u.name,
+            role: u.role || 'student',
+            gender: u.gender || 'L',
+            kelas: u.kelas || '-',
+            angkatan: u.angkatan || '2026',
+            active: u.active !== false,
+            password_updated_at: u.passwordUpdatedAt || null,
+            updated_at: new Date().toISOString()
+          }));
+          client.from('spenmamba_users').upsert(userRows, { onConflict: 'id' }).then(({ error: uErr }) => {
+            if (uErr) console.warn('Sync spenmamba_users (non-fatal):', uErr.message);
+          });
+        }
         if (error) {
           console.error('Push Supabase gagal:', error);
           const shortErr = error.code === '42P01'
@@ -2543,10 +2563,12 @@ create policy "Allow anon read/write state" on public.spenmamba_state
     }
 
     // =========================================================================
-    // VIDEO INTRO ALA PES 2017 (KLIK LOGO -> PUTAR VIDEO -> PRESS ANY KEY SKIP)
+    // VIDEO INTRO — SUPABASE STORAGE ('spenmaba-media') + FALLBACK LOKAL
     // =========================================================================
     let introStage = 'none'; // 'none' | 'start' | 'video'
     let introLocalVideoObjectUrl = null;
+    const INTRO_BUCKET = 'spenmaba-media';
+    const INTRO_VIDEO_META_KEY = 'spenmamba_intro_video_meta_v1';
 
     function isIntroSeen() {
       try { return sessionStorage.getItem('spenmamba_intro_seen') === '1'; } catch (e) { return false; }
@@ -2555,34 +2577,124 @@ create policy "Allow anon read/write state" on public.spenmamba_state
       try { sessionStorage.setItem('spenmamba_intro_seen', '1'); } catch (e) {}
     }
 
-    function handleIntroVideoUpload(event) {
+    function saveIntroVideoMeta() {
+      try {
+        localStorage.setItem(INTRO_VIDEO_META_KEY, JSON.stringify({
+          url: state.settings.introVideoUrl || '',
+          name: state.settings.introVideoName || '',
+          storagePath: state.settings.introVideoStoragePath || ''
+        }));
+      } catch (e) {}
+    }
+
+    function loadIntroVideoMeta() {
+      try {
+        const raw = localStorage.getItem(INTRO_VIDEO_META_KEY);
+        if (!raw) return;
+        const meta = JSON.parse(raw);
+        if (!state.settings.introVideoUrl && meta.url && !meta.url.startsWith('blob:')) {
+          state.settings.introVideoUrl = meta.url;
+        }
+        if (!state.settings.introVideoName && meta.name) {
+          state.settings.introVideoName = meta.name;
+        }
+        if (!state.settings.introVideoStoragePath && meta.storagePath) {
+          state.settings.introVideoStoragePath = meta.storagePath;
+        }
+      } catch (e) {}
+    }
+
+    async function uploadIntroVideoToSupabaseStorage(file) {
+      const client = sbClient || initSupabaseClient();
+      if (!client) return null;
+      const safeName = (file.name || 'intro.mp4').replace(/[^a-zA-Z0-9._-]/g, '_');
+      const path = `intro/${Date.now()}-${safeName}`;
+      const { error } = await client.storage
+        .from(INTRO_BUCKET)
+        .upload(path, file, { upsert: true, contentType: file.type || 'video/mp4' });
+      if (error) {
+        console.warn('Upload video intro ke Storage gagal:', error.message);
+        return null;
+      }
+      const { data } = client.storage.from(INTRO_BUCKET).getPublicUrl(path);
+      return { publicUrl: data?.publicUrl || '', path };
+    }
+
+    async function handleIntroVideoUpload(event) {
       const file = event.target.files && event.target.files[0];
       if (!file) return;
+
       if (introLocalVideoObjectUrl) URL.revokeObjectURL(introLocalVideoObjectUrl);
       introLocalVideoObjectUrl = URL.createObjectURL(file);
+
+      state.settings.introVideoName = file.name;
       state.settings.introVideoUrl = introLocalVideoObjectUrl;
       const inputEl = document.getElementById('intro-video-url');
       if (inputEl) inputEl.value = introLocalVideoObjectUrl;
-      showToast(`Video intro "${file.name}" siap diputar. Klik "Uji Coba Intro" untuk melihat hasilnya.`, 'success');
+
+      showToast(`Mengunggah "${file.name}" ke ${INTRO_BUCKET}...`, 'info');
+
+      const uploaded = await uploadIntroVideoToSupabaseStorage(file);
+      if (uploaded && uploaded.publicUrl) {
+        state.settings.introVideoUrl = uploaded.publicUrl;
+        state.settings.introVideoStoragePath = uploaded.path;
+        if (inputEl) inputEl.value = uploaded.publicUrl;
+        saveIntroVideoMeta();
+        showToast(`Video intro "${file.name}" tersimpan permanen di Storage.`, 'success');
+        if (typeof pushStateToSupabase === 'function') {
+          await pushStateToSupabase(true);
+        } else if (typeof schedulePushToSupabase === 'function') {
+          schedulePushToSupabase();
+        }
+      } else {
+        saveIntroVideoMeta();
+        showToast(`Video "${file.name}" dimuat lokal (cek koneksi/URL/Anon Key Supabase).`, 'info');
+      }
+      renderAll(false);
     }
 
-    function clearIntroVideo() {
+    async function clearIntroVideo() {
+      const client = sbClient || initSupabaseClient();
+      const oldPath = state.settings.introVideoStoragePath;
+      if (client && oldPath) {
+        try {
+          await client.storage.from(INTRO_BUCKET).remove([oldPath]);
+        } catch (e) {}
+      }
       if (introLocalVideoObjectUrl) {
         URL.revokeObjectURL(introLocalVideoObjectUrl);
         introLocalVideoObjectUrl = null;
       }
       state.settings.introVideoUrl = '';
+      state.settings.introVideoName = '';
+      state.settings.introVideoStoragePath = '';
+      try { localStorage.removeItem(INTRO_VIDEO_META_KEY); } catch (e) {}
       showToast('Video intro dikosongkan.', 'info');
-      renderAll();
+      schedulePushToSupabase();
+      renderAll(false);
     }
 
     function saveIntroSettings() {
-      state.settings.introEnabled = document.getElementById('intro-enabled')?.value === 'true';
-      const urlVal = (document.getElementById('intro-video-url')?.value || '').trim();
-      state.settings.introVideoUrl = urlVal;
-      state.settings.introPressText = (document.getElementById('intro-press-text-input')?.value || '').trim() || 'PRESS ANY KEY TO SKIP';
+      const enabledEl = document.getElementById('intro-enabled');
+      const urlEl = document.getElementById('intro-video-url');
+      const pressEl = document.getElementById('intro-press-text-input');
+
+      if (enabledEl) state.settings.introEnabled = enabledEl.value === 'true';
+      const typedUrl = (urlEl?.value || '').trim();
+      if (typedUrl) {
+        state.settings.introVideoUrl = typedUrl;
+      } else if (introLocalVideoObjectUrl && !state.settings.introVideoUrl) {
+        state.settings.introVideoUrl = introLocalVideoObjectUrl;
+      }
+      if (pressEl) {
+        state.settings.introPressText = pressEl.value.trim() || 'PRESS ANY KEY TO SKIP';
+      }
+
+      saveIntroVideoMeta();
+      saveLocalStateBackup();
+      schedulePushToSupabase();
       showToast('Pengaturan Video Intro berhasil disimpan.', 'success');
-      renderAll();
+      renderAll(false);
     }
 
     function openIntroOverlay(force = false) {
@@ -3676,11 +3788,15 @@ create policy "Allow anon read/write state" on public.spenmamba_state
       }
     }
 
+    let docSyncTimer = null;
     function updateDocField(field, value) {
       ensureDocsState();
       state.docs[field] = value;
       try { localStorage.setItem('spenmamba_docs', JSON.stringify(state.docs)); } catch (e) {}
-      schedulePushToSupabase();
+      clearTimeout(docSyncTimer);
+      docSyncTimer = setTimeout(() => {
+        schedulePushToSupabase();
+      }, 900);
     }
 
     function uploadDocPhotos(event) {
@@ -4079,6 +4195,7 @@ create policy "Allow anon read/write state" on public.spenmamba_state
     window.addEventListener('DOMContentLoaded', async () => {
       try { loadSavedSupabaseConfig(); } catch (e) {}
       try { loadLocalStateBackup(); } catch (e) {}
+      try { loadIntroVideoMeta(); } catch (e) {}
       try {
         const savedDocs = localStorage.getItem('spenmamba_docs');
         if (savedDocs && !state.docs) state.docs = JSON.parse(savedDocs);
