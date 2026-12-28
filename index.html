@@ -768,6 +768,17 @@
     function getUser(id) { return state.users.find(u => u.id === id); }
     function getCompById(id) { return state.competitions.find(c => c.id === id); }
     function isCompActive(c) { return !!(c && c.active === true); }
+    function getVisibleCompetitions() {
+      return state.currentRole === 'admin' ? state.competitions : state.competitions.filter(isCompActive);
+    }
+    function toggleCompActive(compId) {
+      if (state.currentRole !== 'admin') return;
+      const c = getCompById(compId);
+      if (!c) return;
+      c.active = !isCompActive(c);
+      showToast(`Lomba "${c.name}" diubah menjadi ${c.active ? 'AKTIF (tampil di Umum/Siswa)' : 'NONAKTIF (disembunyikan dari Umum/Siswa)'}.`, c.active ? 'success' : 'info');
+      renderAll();
+    }
     function getPointWeights() {
       const w = state.pointWeights || {};
       const num = (v, def) => {
@@ -1867,7 +1878,17 @@
 
     function renderCompetitions() {
       const isAdmin = state.currentRole === 'admin';
-      const comp = getCompById(selectedCompId) || state.competitions[0];
+      const visibleComps = getVisibleCompetitions();
+      if (visibleComps.length === 0) {
+        return `
+          <div class="glass-panel rounded-2xl p-8 text-center space-y-2 border border-slate-700/80">
+            <i class="fa-solid fa-eye-slash text-3xl text-slate-500"></i>
+            <p class="text-sm font-bold text-slate-200">Belum ada lomba aktif yang ditampilkan</p>
+            <p class="text-xs text-slate-400">Saat ini semua cabang lomba sedang dinonaktifkan oleh Admin.</p>
+          </div>
+        `;
+      }
+      const comp = visibleComps.find(c => c.id === selectedCompId) || visibleComps[0];
       if (comp) selectedCompId = comp.id;
       const compMatches = state.matches.filter(m => m.compId === comp.id);
       const rankings = getBracketRankings(comp, compMatches);
@@ -1884,7 +1905,7 @@
           <div class="glass-panel rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-2">
               <select onchange="selectedCompId=this.value;renderAll(false)" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white">
-                ${state.competitions.map(c => `<option value="${c.id}" ${c.id === comp.id ? 'selected' : ''}>${isCompActive(c) ? '🟢' : '⚪'} ${c.name} (${c.participants.length} peserta)</option>`).join('')}
+                ${visibleComps.map(c => `<option value="${c.id}" ${c.id === comp.id ? 'selected' : ''}>${isCompActive(c) ? '🟢' : '⚪'} ${c.name} (${c.participants.length} peserta)</option>`).join('')}
               </select>
               <select ${!isAdmin ? 'disabled' : ''} onchange="changeCompFormat('${comp.id}', this.value)" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-amber-300 disabled:opacity-70">
                 <option value="Knockout" ${comp.format === 'Knockout' ? 'selected' : ''}>Knockout 8 Besar (+ BYE)</option>
@@ -1912,6 +1933,9 @@
               ${isAdmin ? `
                 <button onclick="openAddCompModal()" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold" title="Tambah Lomba Baru">
                   <i class="fa-solid fa-plus mr-1"></i>Tambah Lomba
+                </button>
+                <button onclick="toggleCompActive('${comp.id}')" class="px-3 py-2 rounded-xl text-xs font-bold border transition ${isCompActive(comp) ? 'bg-emerald-500/20 hover:bg-emerald-500/30 border-emerald-500/40 text-emerald-300' : 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-300'}" title="Toggle Cepat Aktif / Nonaktif Lomba">
+                  <i class="fa-solid ${isCompActive(comp) ? 'fa-toggle-on' : 'fa-toggle-off'} mr-1"></i>${isCompActive(comp) ? 'Aktif' : 'Nonaktif'}
                 </button>
                 <button onclick="openEditCompModal('${comp.id}')" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold" title="Edit Lomba">
                   <i class="fa-solid fa-pen"></i>
@@ -2469,14 +2493,15 @@
 
     function renderRegistration() {
       const isAdmin = state.currentRole === 'admin';
-      const filteredComps = regCompFilter === 'all' ? state.competitions : state.competitions.filter(c => c.id === regCompFilter);
+      const visibleComps = getVisibleCompetitions();
+      const filteredComps = regCompFilter === 'all' ? visibleComps : visibleComps.filter(c => c.id === regCompFilter);
       return `
         <div class="space-y-4">
           <div class="glass-panel rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-2">
               <select onchange="regCompFilter=this.value;renderAll(false)" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white">
-                <option value="all" ${regCompFilter === 'all' ? 'selected' : ''}>Semua Lomba (${state.competitions.length})</option>
-                ${state.competitions.map(c => `<option value="${c.id}" ${regCompFilter === c.id ? 'selected' : ''}>${isCompActive(c) ? '🟢' : '⚪'} ${c.name}</option>`).join('')}
+                <option value="all" ${regCompFilter === 'all' ? 'selected' : ''}>Semua Lomba (${visibleComps.length})</option>
+                ${visibleComps.map(c => `<option value="${c.id}" ${regCompFilter === c.id ? 'selected' : ''}>${isCompActive(c) ? '🟢' : '⚪'} ${c.name}</option>`).join('')}
               </select>
               <button onclick="regTypeMode='individu';renderAll(false)" class="px-3 py-2 rounded-xl text-xs font-bold ${regTypeMode === 'individu' ? 'bg-brand-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-700'}">Individu</button>
               <button onclick="regTypeMode='tim';renderAll(false)" class="px-3 py-2 rounded-xl text-xs font-bold ${regTypeMode === 'tim' ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-700'}">Tim / Perkelas</button>
@@ -4149,7 +4174,10 @@ create policy "Allow anon read/write state" on public.spenmamba_state
 
     function renderSchedule() {
       const isAdmin = state.currentRole === 'admin';
-      const byComp = scheduleCompFilter === 'all' ? state.matches : state.matches.filter(m => m.compId === scheduleCompFilter);
+      const visibleComps = getVisibleCompetitions();
+      const visibleCompIds = new Set(visibleComps.map(c => c.id));
+      const baseMatches = isAdmin ? state.matches : state.matches.filter(m => visibleCompIds.has(m.compId));
+      const byComp = scheduleCompFilter === 'all' ? baseMatches : baseMatches.filter(m => m.compId === scheduleCompFilter);
       const list = scheduleStatusFilter === 'all' ? byComp : byComp.filter(m => m.status === scheduleStatusFilter);
       const statusBtn = (val, label, activeCls) => `
         <button onclick="scheduleStatusFilter='${val}';renderAll(false)" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition ${scheduleStatusFilter === val ? activeCls : 'bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-800'}">${label}</button>
@@ -4159,8 +4187,8 @@ create policy "Allow anon read/write state" on public.spenmamba_state
           <div class="glass-panel rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-2">
               <select onchange="scheduleCompFilter=this.value;renderAll(false)" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white">
-                <option value="all" ${scheduleCompFilter === 'all' ? 'selected' : ''}>Semua Lomba (${state.matches.length})</option>
-                ${state.competitions.map(c => `<option value="${c.id}" ${scheduleCompFilter === c.id ? 'selected' : ''}>${c.name}</option>`).join('')}
+                <option value="all" ${scheduleCompFilter === 'all' ? 'selected' : ''}>Semua Lomba (${baseMatches.length})</option>
+                ${visibleComps.map(c => `<option value="${c.id}" ${scheduleCompFilter === c.id ? 'selected' : ''}>${c.name}</option>`).join('')}
               </select>
               <div class="flex flex-wrap items-center gap-1.5">
                 ${statusBtn('all', 'Semua', 'bg-brand-600 text-white')}
@@ -4494,7 +4522,7 @@ create policy "Allow anon read/write state" on public.spenmamba_state
               </select>
               <select onchange="standingCompFilter=this.value;renderAll(false)" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-amber-300">
                 <option value="all" ${standingCompFilter === 'all' ? 'selected' : ''}>Keseluruhan (Semua Lomba)</option>
-                ${state.competitions.map(c => `<option value="${c.id}" ${standingCompFilter === c.id ? 'selected' : ''}>Cabang: ${c.name}</option>`).join('')}
+                ${getVisibleCompetitions().map(c => `<option value="${c.id}" ${standingCompFilter === c.id ? 'selected' : ''}>Cabang: ${c.name}</option>`).join('')}
               </select>
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -5312,7 +5340,7 @@ create policy "Allow anon read/write state" on public.spenmamba_state
             <div class="flex flex-wrap items-center gap-2">
               <button onclick="infoTab='semua';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold transition ${infoTab === 'semua' ? 'bg-brand-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-800'}">Semua</button>
               <button onclick="infoTab='pengumuman';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold transition ${infoTab === 'pengumuman' ? 'bg-amber-500 text-slate-950 font-black' : 'bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-800'}">Pengumuman Admin (${anns.length})</button>
-              <button onclick="infoTab='aturan';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold transition ${infoTab === 'aturan' ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-800'}">Aturan Lomba (${state.competitions.length})</button>
+              <button onclick="infoTab='aturan';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold transition ${infoTab === 'aturan' ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-800'}">Aturan Lomba (${getVisibleCompetitions().length})</button>
             </div>
             ${isAdmin ? `
               <button onclick="openAddAnnouncementModal()" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black shadow-lg">
@@ -5375,17 +5403,22 @@ create policy "Allow anon read/write state" on public.spenmamba_state
                 <span>Aturan Setiap Lomba</span>
               </h3>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                ${state.competitions.map(c => `
-                  <div class="glass-panel rounded-2xl p-4 space-y-2.5 border border-slate-700/80 flex flex-col">
+                ${getVisibleCompetitions().map(c => `
+                  <div class="glass-panel rounded-2xl p-4 space-y-2.5 border ${isCompActive(c) ? 'border-slate-700/80' : 'border-slate-700/40 opacity-75'} flex flex-col">
                     <div class="flex items-start justify-between gap-2 border-b border-slate-800 pb-2.5">
                       <div>
                         <h4 class="text-sm font-black text-amber-300">${c.name}</h4>
                         <p class="text-[10px] text-slate-400 mt-0.5">Format: <span class="text-sky-300 font-semibold">${c.format}</span> • ${(c.participants || []).length} peserta</p>
                       </div>
                       ${isAdmin ? `
-                        <button onclick="openEditRuleModal('${c.id}')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-[10px] font-bold shrink-0">
-                          <i class="fa-solid fa-pen mr-1"></i>Edit Aturan
-                        </button>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                          <button onclick="toggleCompActive('${c.id}')" class="px-2 py-1 rounded-lg text-[10px] font-bold border ${isCompActive(c) ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300' : 'bg-slate-800 border-slate-600 text-slate-300'}" title="Toggle Aktif / Nonaktif">
+                            <i class="fa-solid ${isCompActive(c) ? 'fa-toggle-on' : 'fa-toggle-off'} mr-1"></i>${isCompActive(c) ? 'Aktif' : 'Nonaktif'}
+                          </button>
+                          <button onclick="openEditRuleModal('${c.id}')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-[10px] font-bold">
+                            <i class="fa-solid fa-pen mr-1"></i>Edit Aturan
+                          </button>
+                        </div>
                       ` : ''}
                     </div>
                     <div class="text-xs text-slate-200 whitespace-pre-line leading-relaxed flex-1">
@@ -5401,14 +5434,17 @@ create policy "Allow anon read/write state" on public.spenmamba_state
     }
 
     function renderDashboard() {
+      const visibleComps = getVisibleCompetitions();
+      const visibleCompIds = new Set(visibleComps.map(c => c.id));
+      const dashMatches = state.currentRole === 'admin' ? state.matches : state.matches.filter(m => visibleCompIds.has(m.compId));
       const students = state.users.filter(u => u.role === 'student');
-      const liveMatches = state.matches.filter(m => m.status === 'Live');
-      const doneMatches = state.matches.filter(m => m.status === 'Selesai');
+      const liveMatches = dashMatches.filter(m => m.status === 'Live');
+      const doneMatches = dashMatches.filter(m => m.status === 'Selesai');
       const topStudents = students.map(u => ({ u, st: calcStudentStats(u, false) })).sort((a, b) => b.st.totalPts - a.st.totalPts).slice(0, 5);
       return `
         <div class="space-y-5">
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div class="glass-panel rounded-2xl p-4 border border-slate-700/80"><p class="text-[10px] font-bold text-slate-400 uppercase">Total Lomba</p><p class="text-2xl font-black text-white mt-1">${state.competitions.length}</p></div>
+            <div class="glass-panel rounded-2xl p-4 border border-slate-700/80"><p class="text-[10px] font-bold text-slate-400 uppercase">Total Lomba</p><p class="text-2xl font-black text-white mt-1">${visibleComps.length}</p></div>
             <div class="glass-panel rounded-2xl p-4 border border-slate-700/80"><p class="text-[10px] font-bold text-slate-400 uppercase">Peserta Siswa</p><p class="text-2xl font-black text-sky-300 mt-1">${students.length}</p></div>
             <div class="glass-panel rounded-2xl p-4 border border-rose-500/30"><p class="text-[10px] font-bold text-rose-300 uppercase">Match Live</p><p class="text-2xl font-black text-rose-400 mt-1">${liveMatches.length}</p></div>
             <div class="glass-panel rounded-2xl p-4 border border-emerald-500/30"><p class="text-[10px] font-bold text-emerald-300 uppercase">Match Selesai</p><p class="text-2xl font-black text-emerald-300 mt-1">${doneMatches.length}</p></div>
@@ -5421,7 +5457,7 @@ create policy "Allow anon read/write state" on public.spenmamba_state
                 <button onclick="setMenu('schedule')" class="text-[11px] font-bold text-sky-300 hover:underline">Lihat Semua</button>
               </div>
               <div class="space-y-2.5">
-                ${state.matches.slice(0, 4).map(m => `
+                ${dashMatches.slice(0, 4).map(m => `
                   <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div class="min-w-0">
                       <p class="text-[10px] font-bold text-amber-300 uppercase">${getCompById(m.compId)?.name || m.compId} • ${m.title}</p>
