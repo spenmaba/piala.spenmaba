@@ -283,7 +283,7 @@
         guessWeightMultiplier: 1,
         guessIncludeInMain: false,
         voteReceived: 1,
-        allTimeBonus: 10
+        allTimeBonus: 0
       },
       competitions: [
         { id: 'futsal', name: 'Futsal Putra', format: 'Knockout', active: true, participants: ['s1', 's2', 's3', 's4'], teams: [], juryScores: {} },
@@ -303,6 +303,8 @@
     let sbChannel = null;
     let sbSaveTimer = null;
     let sbIsPulling = false;
+    let sbIsPushing = false;
+    let sbPendingPush = false;
     let sbStatus = 'offline';
     const SB_ROW_ID = 'main';
     let hasUserAudioUnlock = false;
@@ -403,6 +405,56 @@
       }
     }
 
+
+    // Kompres gambar Base64 agar payload Supabase tetap ringan & cepat sinkron
+    function compressImageDataUrl(dataUrl, maxDim = 480, quality = 0.72) {
+      return new Promise((resolve) => {
+        if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+          resolve(dataUrl || '');
+          return;
+        }
+        const img = new Image();
+        img.onload = () => {
+          try {
+            let w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+              else { w = Math.round((w * maxDim) / h); h = maxDim; }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          } catch (e) {
+            resolve(dataUrl);
+          }
+        };
+        img.onerror = () => resolve(dataUrl);
+        img.src = dataUrl;
+      });
+    }
+
+    async function uploadImageToSupabaseStorage(dataUrl, folder = 'avatars') {
+      const client = sbClient || initSupabaseClient();
+      if (!client || !dataUrl || !dataUrl.startsWith('data:image/')) return null;
+      try {
+        const res = await fetch(dataUrl);
+        const blob = await res.blob();
+        const ext = (blob.type && blob.type.includes('png')) ? 'png' : 'jpg';
+        const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const { error } = await client.storage
+          .from(MUSIC_BUCKET)
+          .upload(path, blob, { upsert: true, contentType: blob.type || 'image/jpeg' });
+        if (error) return null;
+        const { data } = client.storage.from(MUSIC_BUCKET).getPublicUrl(path);
+        return data?.publicUrl || null;
+      } catch (e) {
+        return null;
+      }
+    }
+
     function buildSafeSyncPayload() {
       const payload = JSON.parse(JSON.stringify(state));
       delete payload.currentUser;
@@ -413,6 +465,37 @@
       }
       if (payload.music && typeof payload.music.url === 'string' && payload.music.url.startsWith('blob:')) {
         payload.music.url = '';
+      }
+      // Pangkas Base64 yang terlalu besar (>120KB) agar upsert ke spenmamba_state tidak timeout/gagal
+      const MAX_INLINE = 120000;
+      if (payload.settings && typeof payload.settings.logoUrl === 'string' && payload.settings.logoUrl.startsWith('data:') && payload.settings.logoUrl.length > MAX_INLINE) {
+        payload.settings.logoUrl = '';
+      }
+      if (Array.isArray(payload.users)) {
+        payload.users.forEach(u => {
+          if (u && typeof u.photo === 'string' && u.photo.startsWith('data:') && u.photo.length > MAX_INLINE) {
+            u.photo = '';
+          }
+        });
+      }
+      if (payload.classLogos && typeof payload.classLogos === 'object') {
+        Object.keys(payload.classLogos).forEach(k => {
+          const v = payload.classLogos[k];
+          if (typeof v === 'string' && v.startsWith('data:') && v.length > MAX_INLINE) {
+            delete payload.classLogos[k];
+          }
+        });
+      }
+      if (Array.isArray(payload.competitions)) {
+        payload.competitions.forEach(c => {
+          if (Array.isArray(c.teams)) {
+            c.teams.forEach(t => {
+              if (t && typeof t.logo === 'string' && t.logo.startsWith('data:') && t.logo.length > MAX_INLINE) {
+                t.logo = '';
+              }
+            });
+          }
+        });
       }
       return payload;
     }
@@ -503,12 +586,18 @@
     async function pushStateToSupabaseNow(showFeedback = false) {
       saveLocalStateBackup();
       if (sbIsPulling) return false;
+      if (sbIsPushing) {
+        sbPendingPush = true;
+        return false;
+      }
       const client = sbClient || initSupabaseClient();
       if (!client) {
         updateSyncBadge('offline', 'Lokal');
-        if (showFeedback) showToast('Isi Project URL & Anon Key Supabase yang valid terlebih dahulu.', 'error');
+        if (showFeedback) showToast('Isi Project URL & Anon Key Supabase yang valid di menu Pengaturan terlebih dahulu.', 'error');
         return false;
       }
+      sbIsPushing = true;
+      sbPendingPush = false;
       updateSyncBadge('syncing', 'Menyinkronkan...');
       try {
         const payload = buildSafeSyncPayload();
@@ -519,7 +608,18 @@
             payload,
             updated_at: new Date().toISOString()
           });
-        if (!error && Array.isArray(state.users) && state.users.length) {
+        if (error) {
+          console.error('Push Supabase gagal:', error);
+          const shortErr = error.code === '42P01'
+            ? 'Tabel Belum Ada'
+            : error.code === '42501'
+              ? 'Akses Ditolak (RLS)'
+              : 'Gagal Sinkron';
+          updateSyncBadge('error', shortErr);
+          if (showFeedback) showToast(`Gagal sinkron (${error.code || 'ERR'}): ${error.message}`, 'error');
+          return false;
+        }
+        if (Array.isArray(state.users) && state.users.length) {
           const userRows = state.users.map(u => ({
             id: u.id,
             username: u.username,
@@ -533,20 +633,11 @@
             password_updated_at: u.passwordUpdatedAt || null,
             updated_at: new Date().toISOString()
           }));
-          client.from('spenmamba_users').upsert(userRows, { onConflict: 'id' }).then(({ error: uErr }) => {
-            if (uErr) console.warn('Sync spenmamba_users (non-fatal):', uErr.message);
-          });
-        }
-        if (error) {
-          console.error('Push Supabase gagal:', error);
-          const shortErr = error.code === '42P01'
-            ? 'Tabel Belum Ada'
-            : error.code === '42501'
-              ? 'Akses Ditolak (RLS)'
-              : 'Gagal Sinkron';
-          updateSyncBadge('error', shortErr);
-          if (showFeedback) showToast(`Gagal sinkron (${error.code || 'ERR'}): ${error.message}`, 'error');
-          return false;
+          const { error: uErr } = await client.from('spenmamba_users').upsert(userRows, { onConflict: 'id' });
+          if (uErr) {
+            console.warn('Sync spenmamba_users:', uErr.message);
+            if (showFeedback) showToast(`Data utama tersinkron, namun tabel akun perlu dicek (${uErr.message}).`, 'info');
+          }
         }
         state.settings.lastSyncAt = new Date().toLocaleString('id-ID');
         saveLocalStateBackup();
@@ -561,6 +652,12 @@
         updateSyncBadge('error', 'Gagal Sinkron');
         if (showFeedback) showToast(`Error sinkron: ${err.message || err}`, 'error');
         return false;
+      } finally {
+        sbIsPushing = false;
+        if (sbPendingPush) {
+          sbPendingPush = false;
+          setTimeout(() => pushStateToSupabaseNow(false), 300);
+        }
       }
     }
 
@@ -692,7 +789,7 @@
         guessWeightMultiplier: num(w.guessWeightMultiplier, 1),
         guessIncludeInMain: Boolean(w.guessIncludeInMain === true || w.guessIncludeInMain === 'true'),
         voteReceived: num(w.voteReceived, 1),
-        allTimeBonus: num(w.allTimeBonus, 10)
+        allTimeBonus: num(w.allTimeBonus, 0)
       };
     }
 
@@ -1025,8 +1122,34 @@
       state.users = state.users.filter(u => u.id !== uid);
       state.competitions.forEach(c => {
         c.participants = (c.participants || []).filter(id => id !== uid);
+        if (Array.isArray(c.teams)) {
+          c.teams.forEach(t => {
+            if (Array.isArray(t.members)) {
+              t.members = t.members.filter(id => id !== uid);
+            }
+          });
+        }
+        if (c.juryScores && c.juryScores[uid]) {
+          delete c.juryScores[uid];
+        }
       });
-      showToast(`Akun ${s.name} telah dihapus.`, 'info');
+      // Bersihkan pertandingan, tebakan skor & voting terkait siswa yang dihapus
+      const removedMatchIds = new Set();
+      state.matches = (state.matches || []).filter(m => {
+        if (m && (m.p1 === uid || m.p2 === uid)) {
+          removedMatchIds.add(m.id);
+          return false;
+        }
+        return true;
+      });
+      if (Array.isArray(state.guesses)) {
+        state.guesses = state.guesses.filter(g => g && g.userId !== uid && !removedMatchIds.has(g.matchId));
+      }
+      if (Array.isArray(state.votes)) {
+        state.votes = state.votes.filter(v => v && v.userId !== uid && v.targetId !== uid);
+      }
+      recalculateAllPoints(false);
+      showToast(`Akun ${s.name} & seluruh referensinya telah dibersihkan.`, 'info');
       renderAll();
     }
 
@@ -1378,7 +1501,8 @@
           link: ''
         });
       }
-      showToast(`Undian otomatis selesai! ${target - (c.participants || []).length} slot BYE diterapkan.`, 'success');
+      recalculateAllPoints(false);
+      showToast(`Undian otomatis selesai! ${target - (c.participants || []).length} slot BYE diterapkan & poin dihitung ulang.`, 'success');
       renderAll();
     }
 
@@ -3925,7 +4049,11 @@ create policy "Allow anon read/write state" on public.spenmamba_state
     // =========================================================================
     function calcStudentStats(u, isAllTime = false) {
       const w = getPointWeights();
-      const compsCount = (u.comps || []).length;
+      const compIdSet = new Set(u.comps || []);
+      (state.competitions || []).forEach(c => {
+        if ((c.participants || []).includes(u.id)) compIdSet.add(c.id);
+      });
+      const compsCount = compIdSet.size;
       const partPts = compsCount * w.participation;
       let wins = 0, draws = 0, losses = 0;
       const activeMatchIds = new Set();
@@ -3967,7 +4095,8 @@ create policy "Allow anon read/write state" on public.spenmamba_state
       const guessBonusPts = Math.max(0, (guessDetail.pts || 0) - guessPartPts);
       const guessPts = guessPartPts;
       const votePts = (state.votes || []).filter(v => v && v.targetId === u.id).length * w.voteReceived;
-      const bonus = isAllTime ? w.allTimeBonus : 0;
+      const hasCompletedActivity = (wins + draws + losses) > 0 || juryPts > 0;
+      const bonus = (isAllTime && hasCompletedActivity) ? w.allTimeBonus : 0;
       const mainGuessContribution = w.guessIncludeInMain ? Number((guessDetail.weightedPts || guessDetail.pts || 0)) : guessPartPts;
       return {
         compsCount, wins, draws, losses, partPts, matchPts, juryPts, guessPts, guessBonusPts, guessTotalPts: guessDetail.pts || 0, weightedGuessPts: guessDetail.weightedPts || 0, votePts, bonus,
@@ -4733,7 +4862,7 @@ create policy "Allow anon read/write state" on public.spenmamba_state
         guessWeightMultiplier: 1,
         guessIncludeInMain: false,
         voteReceived: 1,
-        allTimeBonus: 10
+        allTimeBonus: 0
       };
       recalculateAllPoints(false);
       showToast('Bobot poin dikembalikan ke nilai default & dihitung ulang.', 'info');
