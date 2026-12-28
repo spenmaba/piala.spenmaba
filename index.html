@@ -3778,1637 +3778,219 @@ create policy "Allow anon read/write state" on public.spenmamba_state
       } else if (h2h.wB > h2h.wA) {
         narrative = `Secara statistik ${scopeText}, ${labelB} mendominasi atas ${labelA} dengan ${h2h.wB} kemenangan, ${h2h.dB} seri, dan ${h2h.lB} kekalahan (agregat skor ${h2h.goalsB}–${h2h.goalsA}) dari ${h2h.totalFinished} pertandingan selesai.`;
       } else {
-        narrative = `Duel yang sangat berimbang! ${labelA} dan ${labelB} memiliki rekor imbang ${scopeText} dengan masing-masing ${h2h.wA} kemenangan dan ${h2h.dA} hasil seri (agregat skor ${h2h.goalsA}–${h2h.goalsB}).`;
+        narrative = `Persaingan sangat ketat! ${labelA} dan ${labelB} tercatat berimbang ${scopeText} dengan sama-sama meraih ${h2h.wA} kemenangan, ${h2h.dA} seri, dan ${h2h.lA} kekalahan (agregat skor ${h2h.goalsA}–${h2h.goalsB}).`;
       }
 
-      const optionsHtml = (selectedVal) => isKelas
-        ? classes.map(cls => `<option value="${cls}" ${cls === selectedVal ? 'selected' : ''}>Kelas ${cls}</option>`).join('')
-        : students.map(s => `<option value="${s.id}" ${s.id === selectedVal ? 'selected' : ''}>${s.name} (${s.kelas})</option>`).join('');
-
-      return `
-        <div class="space-y-4">
-          <div class="glass-panel rounded-2xl p-4 space-y-3 border border-amber-400/25">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <div class="flex flex-wrap items-center gap-2">
-                <button onclick="setH2HMode('individu')" class="px-3.5 py-2 rounded-xl text-xs font-bold transition ${!isKelas ? 'bg-brand-600 text-white shadow-lg' : 'bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-800'}">
-                  <i class="fa-solid fa-user mr-1"></i>Antar Individu
-                </button>
-                <button onclick="setH2HMode('kelas')" class="px-3.5 py-2 rounded-xl text-xs font-bold transition ${isKelas ? 'bg-emerald-600 text-white shadow-lg' : 'bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-800'}">
-                  <i class="fa-solid fa-school mr-1"></i>Perkelas
-                </button>
-              </div>
-              <div class="flex flex-wrap items-center gap-2">
-                <button onclick="h2hPeriod='event';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold transition ${h2hPeriod === 'event' ? 'bg-sky-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-700'}">Event Aktif</button>
-                <button onclick="h2hPeriod='alltime';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold transition ${h2hPeriod === 'alltime' ? 'bg-amber-500 text-slate-950 font-black' : 'bg-slate-900 text-slate-300 border border-slate-700'}">All Time</button>
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-11 gap-2 items-center pt-1">
-              <select onchange="h2hA=this.value;renderAll(false)" class="sm:col-span-5 px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white">
-                ${optionsHtml(h2hA)}
-              </select>
-              <div class="sm:col-span-1 flex justify-center">
-                <button onclick="swapH2HSides()" class="w-9 h-9 rounded-full bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-300 flex items-center justify-center transition" title="Tukar Posisi A & B">
-                  <i class="fa-solid fa-right-left text-xs"></i>
-                </button>
-              </div>
-              <select onchange="h2hB=this.value;renderAll(false)" class="sm:col-span-5 px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white">
-                ${optionsHtml(h2hB)}
-              </select>
-            </div>
-          </div>
-
-          <div class="rounded-2xl border border-amber-400/35 bg-[#051026] overflow-hidden shadow-2xl">
-            <div class="px-4 py-3 bg-gradient-to-r from-[#0b234d] via-[#071834] to-[#0b234d] border-b border-amber-400/30 flex flex-wrap items-center justify-between gap-2">
-              <span class="text-[11px] font-black text-amber-300 uppercase tracking-wider"><i class="fa-solid fa-bolt mr-1"></i>HEAD TO HEAD • ${isKelas ? 'PERKELAS' : 'INDIVIDU'}</span>
-              <span class="px-2.5 py-0.5 rounded-full bg-slate-950/70 border border-sky-500/30 text-[10px] font-bold text-sky-200">${h2hPeriod === 'alltime' ? 'ALL TIME (TERMASUK ARSIP)' : state.activeEvent}</span>
-            </div>
-
-            <div class="p-5 sm:p-6 space-y-6">
-              <div class="grid grid-cols-1 md:grid-cols-11 gap-5 items-center text-center">
-                <div class="md:col-span-4 space-y-2.5">
-                  ${getH2HAvatarHtml(h2hMode, h2hA, labelA)}
-                  <div>
-                    <h3 class="text-base sm:text-lg font-black text-white">${labelA}</h3>
-                    <p class="text-[11px] text-slate-400">${subA}</p>
-                  </div>
-                  <div class="flex items-center justify-center gap-2 pt-1">
-                    <span class="px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-black">W: ${h2h.wA}</span>
-                    <span class="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-black">D: ${h2h.dA}</span>
-                    <span class="px-2.5 py-1 rounded-lg bg-rose-500/20 border border-rose-400/40 text-rose-300 text-xs font-black">L: ${h2h.lA}</span>
-                  </div>
-                </div>
-
-                <div class="md:col-span-3 space-y-3">
-                  <div class="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-600 text-slate-950 font-black text-xl flex items-center justify-center shadow-lg shadow-amber-500/25">VS</div>
-                  <div class="rounded-xl bg-[#071834] border border-slate-700/80 p-3 space-y-1">
-                    <p class="text-[10px] font-bold text-slate-400 uppercase">Total Laga Selesai</p>
-                    <p class="text-2xl font-black text-amber-300">${h2h.totalFinished}</p>
-                    <p class="text-[10px] font-semibold text-sky-300">Agregat Skor: ${h2h.goalsA} - ${h2h.goalsB}</p>
-                  </div>
-                </div>
-
-                <div class="md:col-span-4 space-y-2.5">
-                  ${getH2HAvatarHtml(h2hMode, h2hB, labelB)}
-                  <div>
-                    <h3 class="text-base sm:text-lg font-black text-white">${labelB}</h3>
-                    <p class="text-[11px] text-slate-400">${subB}</p>
-                  </div>
-                  <div class="flex items-center justify-center gap-2 pt-1">
-                    <span class="px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-black">W: ${h2h.wB}</span>
-                    <span class="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-black">D: ${h2h.dB}</span>
-                    <span class="px-2.5 py-1 rounded-lg bg-rose-500/20 border border-rose-400/40 text-rose-300 text-xs font-black">L: ${h2h.lB}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div class="space-y-1.5">
-                <div class="flex items-center justify-between text-[11px] font-bold">
-                  <span class="text-emerald-300">${labelA} (${pctA}%)</span>
-                  <span class="text-amber-300">Seri (${pctD}%)</span>
-                  <span class="text-sky-300">${labelB} (${pctB}%)</span>
-                </div>
-                <div class="w-full h-3 rounded-full bg-slate-900 border border-slate-700 overflow-hidden flex">
-                  <div style="width: ${pctA}%" class="bg-gradient-to-r from-emerald-500 to-emerald-400 h-full transition-all duration-500"></div>
-                  <div style="width: ${pctD}%" class="bg-amber-400 h-full transition-all duration-500"></div>
-                  <div style="width: ${pctB}%" class="bg-gradient-to-r from-sky-400 to-blue-600 h-full transition-all duration-500"></div>
-                </div>
-              </div>
-
-              <div class="space-y-2.5">
-                <h4 class="text-xs font-black text-amber-300 uppercase tracking-wider flex items-center gap-2">
-                  <i class="fa-solid fa-clock-rotate-left"></i> 3 Pertemuan Terakhir
-                </h4>
-                ${h2h.last3.length === 0 ? `
-                  <div class="rounded-xl bg-[#071834]/70 border border-slate-800 p-5 text-center text-xs text-slate-400">
-                    Belum ada riwayat pertemuan antara <b>${labelA}</b> dan <b>${labelB}</b> pada periode ini.
-                  </div>
-                ` : `
-                  <div class="space-y-2">
-                    ${h2h.last3.map(mt => `
-                      <div class="rounded-xl bg-[#071834]/90 border border-slate-700/80 p-3 flex flex-wrap items-center justify-between gap-3">
-                        <div class="flex items-center gap-2 min-w-0">
-                          ${h2hResultBadge(mt.resA)}
-                          <div class="min-w-0">
-                            <p class="text-xs font-bold text-white truncate">${mt.compName} • ${mt.title}</p>
-                            <p class="text-[10px] text-slate-400 truncate">${mt.date || '-'} • ${mt.eventLabel || ''}</p>
-                          </div>
-                        </div>
-                        <div class="flex items-center gap-3">
-                          <span class="px-3 py-1 rounded-lg bg-slate-950 border border-amber-400/40 text-amber-300 font-black text-sm">${mt.scoreA} - ${mt.scoreB}</span>
-                          ${statusBadgeHtml(mt.status)}
-                          ${h2hResultBadge(mt.resB)}
-                        </div>
-                      </div>
-                    `).join('')}
-                  </div>
-                `}
-              </div>
-
-              <div class="rounded-xl bg-amber-500/10 border border-amber-400/35 p-4 flex items-start gap-3">
-                <div class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
-                  <i class="fa-solid fa-circle-info"></i>
-                </div>
-                <div class="space-y-1">
-                  <p class="text-[11px] font-black text-amber-300 uppercase">Analisis & Informasi Head to Head</p>
-                  <p class="text-xs text-slate-200 leading-relaxed">${narrative}</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    // =========================================================================
-    // PERHITUNGAN POIN & RENDER: DASHBOARD, JADWAL, TEBAK SKOR, KLASEMEN, AWARDS
-    // =========================================================================
-    function calcStudentStats(u, isAllTime = false) {
-      const w = getPointWeights();
-      const compsCount = (u.comps || []).length;
-      const partPts = compsCount * w.participation;
-      let wins = 0, draws = 0, losses = 0;
-      const activeMatchIds = new Set();
-      (state.matches || []).forEach(m => {
-        if (!m) return;
-        activeMatchIds.add(m.id);
-        if (m.status !== 'Selesai') return;
-        const s1 = Number(m.s1), s2 = Number(m.s2);
-        if (!Number.isFinite(s1) || !Number.isFinite(s2)) return;
-        if (m.p1 && m.p1 !== 'BYE' && m.p1 === u.id) {
-          if (s1 > s2) wins++;
-          else if (s1 === s2) draws++;
-          else losses++;
-        }
-        if (m.p2 && m.p2 !== 'BYE' && m.p2 === u.id) {
-          if (s2 > s1) wins++;
-          else if (s2 === s1) draws++;
-          else losses++;
-        }
-      });
-      const matchPts = (wins * w.win) + (draws * w.draw) + (losses * w.loss);
-      let juryPts = 0;
-      (state.competitions || []).forEach(c => {
-        if (c.format !== 'Penilaian Langsung / Juri') return;
-        const ids = c.participants || [];
-        if (!ids.includes(u.id)) return;
-        const ranked = ids.map(uid => {
-          const sc = (c.juryScores && c.juryScores[uid]) || { j1: 0, j2: 0, j3: 0 };
-          return { uid, total: Number(sc.j1 || 0) + Number(sc.j2 || 0) + Number(sc.j3 || 0) };
-        }).sort((a, b) => b.total - a.total);
-        const pos = ranked.findIndex(r => r.uid === u.id);
-        if (pos === 0) juryPts += w.jury1;
-        else if (pos === 1) juryPts += w.jury2;
-        else if (pos === 2) juryPts += w.jury3;
-      });
-      const validGuesses = (state.guesses || []).filter(g => g && g.userId === u.id && (isAllTime || activeMatchIds.has(g.matchId)));
-      const guessDetail = calcGuessStats(u, isAllTime);
-      const guessPartPts = validGuesses.length * w.guessPart;
-      const guessBonusPts = Math.max(0, (guessDetail.pts || 0) - guessPartPts);
-      const guessPts = guessPartPts;
-      const votePts = (state.votes || []).filter(v => v && v.targetId === u.id).length * w.voteReceived;
-      const bonus = isAllTime ? w.allTimeBonus : 0;
-      const mainGuessContribution = w.guessIncludeInMain ? Number((guessDetail.weightedPts || guessDetail.pts || 0)) : guessPartPts;
-      return {
-        compsCount, wins, draws, losses, partPts, matchPts, juryPts, guessPts, guessBonusPts, guessTotalPts: guessDetail.pts || 0, weightedGuessPts: guessDetail.weightedPts || 0, votePts, bonus,
-        totalPts: partPts + matchPts + juryPts + mainGuessContribution + votePts + bonus
-      };
-    }
-
-    function getStudentCompBreakdown(u) {
-      const w = state.pointWeights || { participation: 2, win: 3, draw: 1, jury1: 10, jury2: 7, jury3: 5 };
-      const compIds = new Set(u.comps || []);
-      state.competitions.forEach(c => {
-        if ((c.participants || []).includes(u.id)) compIds.add(c.id);
-      });
-      const items = [];
-      compIds.forEach(cid => {
-        const comp = getCompById(cid);
-        if (!comp) return;
-        const compMatches = state.matches.filter(m => m.compId === comp.id);
-        const rankings = getBracketRankings(comp, compMatches);
-        const rankIdx = rankings.findIndex(r => r.uid === u.id);
-        const rank = rankIdx >= 0 ? rankIdx + 1 : null;
-        let pts = Number(w.participation || 2);
-        if (comp.format === 'Penilaian Langsung / Juri') {
-          if (rank === 1) pts += Number(w.jury1 || 10);
-          else if (rank === 2) pts += Number(w.jury2 || 7);
-          else if (rank === 3) pts += Number(w.jury3 || 5);
-        } else {
-          compMatches.forEach(m => {
-            if (m.status !== 'Selesai') return;
-            const s1 = Number(m.s1 || 0), s2 = Number(m.s2 || 0);
-            if (m.p1 === u.id) { if (s1 > s2) pts += Number(w.win || 3); else if (s1 === s2) pts += Number(w.draw || 1); }
-            if (m.p2 === u.id) { if (s2 > s1) pts += Number(w.win || 3); else if (s1 === s2) pts += Number(w.draw || 1); }
-          });
-        }
-        items.push({ compId: comp.id, compName: comp.name, rank, pts });
-      });
-      return items;
-    }
-
-    function renderCompBadgesHtml(items) {
-      if (!items || items.length === 0) return '<span class="text-[10px] text-slate-500">-</span>';
-      return `<div class="flex flex-wrap gap-1">${items.map(it => `
-        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-[10px] font-semibold text-slate-200">
-          <span class="truncate max-w-[110px]">${it.compName}</span>
-          ${it.rank ? `<b class="text-sky-300">#${it.rank}</b>` : ''}
-          <b class="text-amber-300">(+${it.pts} pt)</b>
-        </span>
-      `).join('')}</div>`;
-    }
-
-    function renderSchedule() {
-      const isAdmin = state.currentRole === 'admin';
-      const byComp = scheduleCompFilter === 'all' ? state.matches : state.matches.filter(m => m.compId === scheduleCompFilter);
-      const list = scheduleStatusFilter === 'all' ? byComp : byComp.filter(m => m.status === scheduleStatusFilter);
-      const statusBtn = (val, label, activeCls) => `
-        <button onclick="scheduleStatusFilter='${val}';renderAll(false)" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition ${scheduleStatusFilter === val ? activeCls : 'bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-800'}">${label}</button>
-      `;
-      return `
-        <div class="space-y-4">
-          <div class="glass-panel rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex flex-wrap items-center gap-2">
-              <select onchange="scheduleCompFilter=this.value;renderAll(false)" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white">
-                <option value="all" ${scheduleCompFilter === 'all' ? 'selected' : ''}>Semua Lomba (${state.matches.length})</option>
-                ${state.competitions.map(c => `<option value="${c.id}" ${scheduleCompFilter === c.id ? 'selected' : ''}>${c.name}</option>`).join('')}
-              </select>
-              <div class="flex flex-wrap items-center gap-1.5">
-                ${statusBtn('all', 'Semua', 'bg-brand-600 text-white')}
-                ${statusBtn('Live', 'Live', 'bg-rose-600 text-white')}
-                ${statusBtn('Akan Datang', 'Akan Datang', 'bg-amber-500 text-slate-950')}
-                ${statusBtn('Selesai', 'Selesai', 'bg-emerald-600 text-white')}
-              </div>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <button onclick="selectedCompId=(scheduleCompFilter!=='all'?scheduleCompFilter:selectedCompId);setMenu('competitions')" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-sky-500/40 text-sky-300 text-xs font-bold">
-                <i class="fa-solid fa-sitemap mr-1"></i>Ke Bagan
-              </button>
-              <button onclick="setMenu('standings')" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-amber-400/40 text-amber-300 text-xs font-bold">
-                <i class="fa-solid fa-trophy mr-1"></i>Ke Klasemen
-              </button>
-              ${isAdmin ? `
-                <button onclick="openAddMatchModal()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">
-                  <i class="fa-solid fa-plus mr-1"></i>Tambah Jadwal / Fase
-                </button>
-              ` : ''}
-            </div>
-          </div>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            ${list.length === 0 ? `<div class="md:col-span-2 glass-panel rounded-2xl p-6 text-center text-xs text-slate-400">Belum ada jadwal pertandingan.</div>` : list.map(m => `
-              <div class="glass-panel rounded-2xl p-4 space-y-3 border border-slate-700/80">
-                <div class="flex items-center justify-between gap-2">
-                  <div>
-                    <p class="text-[11px] font-black text-amber-300 uppercase">${getCompById(m.compId)?.name || m.compId}</p>
-                    <p class="text-xs font-bold text-white">${m.title}</p>
-                  </div>
-                  ${statusBadgeHtml(m.status)}
-                </div>
-                <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-3 flex items-center justify-between gap-2 text-xs font-bold text-white">
-                  <div class="flex items-center gap-2 min-w-0 flex-1">
-                    ${getParticipantAvatar(m.p1, 'w-6 h-6')}
-                    <span class="truncate">${getParticipantLabel(m.p1)}</span>
-                  </div>
-                  <span class="px-3 py-1 rounded-lg bg-slate-950 border border-amber-400/40 text-amber-300 font-black shrink-0">${m.s1} - ${m.s2}</span>
-                  <div class="flex items-center justify-end gap-2 min-w-0 flex-1">
-                    <span class="truncate text-right">${getParticipantLabel(m.p2)}</span>
-                    ${getParticipantAvatar(m.p2, 'w-6 h-6')}
-                  </div>
-                </div>
-                ${isAdmin ? `
-                  <div class="flex items-center justify-end gap-2 pt-1 border-t border-slate-800/80">
-                    <button onclick="openEditMatchModal('${m.id}')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-[10px] font-bold" title="Edit Skor / Status / Link">
-                      <i class="fa-solid fa-pen mr-1"></i>Edit
-                    </button>
-                    <button onclick="deleteMatch('${m.id}')" class="px-2.5 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600/35 border border-rose-500/40 text-rose-300 text-[10px] font-bold" title="Hapus Pertandingan">
-                      <i class="fa-solid fa-trash mr-1"></i>Hapus
-                    </button>
-                  </div>
-                ` : ''}
-              </div>
-            `).join('')}
-          </div>
-        </div>
-      `;
-    }
-
-    function deleteMatch(matchId) {
-      if (state.currentRole !== 'admin') return;
-      const m = state.matches.find(x => x.id === matchId);
-      if (!m) return;
-      state.matches = state.matches.filter(x => x.id !== matchId);
-      if (Array.isArray(state.guesses)) {
-        state.guesses = state.guesses.filter(g => g && g.matchId !== matchId);
-      }
-      recalculateAllPoints(false);
-      showToast(`Pertandingan "${m.title}" telah dihapus & seluruh poin terhitung ulang.`, 'info');
-      renderAll();
-    }
-
-    function openEditMatchModal(matchId) {
-      const m = state.matches.find(x => x.id === matchId);
-      if (!m) return;
-      openModal(`
-        <div class="space-y-3">
-          <div class="flex items-center justify-between">
-            <h3 class="font-bold text-white">Edit Skor / Link — ${m.title}</h3>
-            <button onclick="closeModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
-          </div>
-          <div class="grid grid-cols-2 gap-2 text-xs">
-            <label class="space-y-1">
-              <span class="text-slate-400">${getParticipantLabel(m.p1)}</span>
-              <input id="em-s1" type="number" value="${m.s1}" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
-            </label>
-            <label class="space-y-1">
-              <span class="text-slate-400">${getParticipantLabel(m.p2)}</span>
-              <input id="em-s2" type="number" value="${m.s2}" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
-            </label>
-          </div>
-          <label class="block space-y-1 text-xs">
-            <span class="text-slate-400">Status</span>
-            <select id="em-status" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white">
-              <option value="Akan Datang" ${m.status === 'Akan Datang' ? 'selected' : ''}>Akan Datang</option>
-              <option value="Live" ${m.status === 'Live' ? 'selected' : ''}>Live</option>
-              <option value="Selesai" ${m.status === 'Selesai' ? 'selected' : ''}>Selesai</option>
-            </select>
-          </label>
-          <div class="flex justify-end gap-2 pt-2">
-            <button onclick="closeModal()" class="px-3 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300">Batal</button>
-            <button onclick="saveEditMatch('${m.id}')" class="px-4 py-2 rounded-xl bg-emerald-600 text-xs font-bold text-white">Simpan</button>
-          </div>
-        </div>
-      `);
-    }
-
-    function saveEditMatch(matchId) {
-      const m = state.matches.find(x => x.id === matchId);
-      if (!m) return;
-      const s1Val = Number(document.getElementById('em-s1').value);
-      const s2Val = Number(document.getElementById('em-s2').value);
-      m.s1 = Number.isFinite(s1Val) ? s1Val : 0;
-      m.s2 = Number.isFinite(s2Val) ? s2Val : 0;
-      m.status = document.getElementById('em-status').value;
-      recalculateAllPoints(false);
-      closeModal();
-      showToast('Skor pertandingan diperbarui & tersinkron ke klasemen.', 'success');
-      renderAll();
-    }
-
-    function openAddMatchModal() {
-      const students = state.users.filter(u => u.role === 'student');
-      const allOpts = students.map(s => `<option value="${s.id}">${s.name} (${s.kelas})</option>`).join('');
-      openModal(`
-        <div class="space-y-3">
-          <div class="flex items-center justify-between">
-            <h3 class="font-bold text-white">Tambah Jadwal / Fase Pertandingan</h3>
-            <button onclick="closeModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
-          </div>
-          <label class="block space-y-1 text-xs">
-            <span class="text-slate-400">Lomba</span>
-            <select id="am-comp" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white">
-              ${state.competitions.map(c => `<option value="${c.id}">${c.name}</option>`).join('')}
-            </select>
-          </label>
-          <input id="am-title" placeholder="Nama Fase (mis: Final / Semifinal)" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white" />
-          <div class="grid grid-cols-2 gap-2 text-xs">
-            <select id="am-p1" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white">${allOpts}<option value="BYE">BYE</option></select>
-            <select id="am-p2" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white">${allOpts}<option value="BYE">BYE</option></select>
-          </div>
-          <div class="flex justify-end gap-2 pt-2">
-            <button onclick="closeModal()" class="px-3 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300">Batal</button>
-            <button onclick="saveAddMatch()" class="px-4 py-2 rounded-xl bg-emerald-600 text-xs font-bold text-white">Tambah</button>
-          </div>
-        </div>
-      `);
-    }
-
-    function saveAddMatch() {
-      const compId = document.getElementById('am-comp').value;
-      const title = document.getElementById('am-title').value.trim() || 'Pertandingan Baru';
-      const p1 = document.getElementById('am-p1').value;
-      const p2 = document.getElementById('am-p2').value;
-      state.matches.push({ id: 'm-' + Date.now(), compId, title, p1, p2, s1: 0, s2: 0, status: 'Akan Datang', date: 'TBD', link: '' });
-      closeModal();
-      showToast('Jadwal baru berhasil ditambahkan.', 'success');
-      renderAll();
-    }
-
-    function renderGuessAndVote() {
-      const isStudent = state.currentRole === 'student';
-      const students = state.users.filter(u => u.role === 'student' && u.active);
-      return `
-        <div class="space-y-4">
-          ${!isStudent ? `
-            <div class="glass-panel rounded-2xl p-4 border border-amber-400/30 text-xs text-amber-200 flex items-center justify-between gap-3">
-              <span><i class="fa-solid fa-circle-info mr-1"></i>Login sebagai <b>Siswa</b> untuk mengirim tebakan skor & voting favorit.</span>
-              <button onclick="openLoginModal()" class="px-3 py-1.5 rounded-xl bg-brand-600 text-white font-bold">Login Siswa</button>
-            </div>
-          ` : ''}
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div class="glass-panel rounded-2xl p-4 space-y-3">
-              <h3 class="text-sm font-black text-white"><i class="fa-solid fa-bullseye text-amber-400 mr-2"></i>Tebak Skor Pertandingan</h3>
-              <div class="space-y-2.5">
-                ${state.matches.map(m => `
-                  <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3 space-y-2 text-xs">
-                    <p class="font-bold text-white">${m.title} — ${getParticipantLabel(m.p1)} vs ${getParticipantLabel(m.p2)}</p>
-                    <div class="flex items-center gap-2">
-                      <input id="gs1-${m.id}" type="number" min="0" value="0" ${!isStudent ? 'disabled' : ''} class="w-14 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-center text-white" />
-                      <span class="text-slate-400 font-bold">-</span>
-                      <input id="gs2-${m.id}" type="number" min="0" value="0" ${!isStudent ? 'disabled' : ''} class="w-14 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-center text-white" />
-                      ${isStudent ? `<button onclick="submitGuess('${m.id}')" class="ml-auto px-3 py-1 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-bold">Kirim</button>` : ''}
-                    </div>
-                  </div>
-                `).join('')}
-              </div>
-            </div>
-            <div class="glass-panel rounded-2xl p-4 space-y-3">
-              <h3 class="text-sm font-black text-white"><i class="fa-solid fa-heart text-rose-400 mr-2"></i>Voting Peserta Favorit</h3>
-              <div class="space-y-2">
-                ${students.map(s => {
-                  const count = (state.votes || []).filter(v => v.targetId === s.id).length;
-                  return `
-                    <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3 flex items-center justify-between gap-2 text-xs">
-                      <div>
-                        <p class="font-bold text-white">${s.name} <span class="text-slate-400">(${s.kelas})</span></p>
-                        <p class="text-[10px] text-amber-300 font-bold">${count} dukungan</p>
-                      </div>
-                      ${isStudent ? `<button onclick="submitVote('${s.id}')" class="px-3 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/35 border border-rose-500/40 text-rose-300 font-bold">Vote</button>` : ''}
-                    </div>
-                  `;
-                }).join('')}
-              </div>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    function submitGuess(matchId) {
-      if (state.currentRole !== 'student' || !state.currentUser) return;
-      const match = (state.matches || []).find(x => x.id === matchId);
-      if (!match || match.status !== 'Akan Datang') {
-        return showToast('Tebakan ditutup untuk pertandingan yang sudah Live atau Selesai.', 'error');
-      }
-      const s1 = Math.max(0, parseInt(document.getElementById(`gs1-${matchId}`).value || '0', 10) || 0);
-      const s2 = Math.max(0, parseInt(document.getElementById(`gs2-${matchId}`).value || '0', 10) || 0);
-      if (!Array.isArray(state.guesses)) state.guesses = [];
-      const existingIdx = state.guesses.findIndex(g => g && g.userId === state.currentUser.id && g.matchId === matchId);
-      const entry = { id: existingIdx >= 0 ? state.guesses[existingIdx].id : 'g-' + Date.now(), matchId, userId: state.currentUser.id, s1, s2 };
-      if (existingIdx >= 0) {
-        state.guesses[existingIdx] = entry;
-      } else {
-        state.guesses.push(entry);
-      }
-      const w = getPointWeights();
-      showToast(`Tebakan skor ${existingIdx >= 0 ? 'diperbarui' : 'tersimpan'}! (+${w.guessPart} poin partisipasi)`, 'success');
-      renderAll();
-    }
-
-    function submitVote(targetId) {
-      if (state.currentRole !== 'student' || !state.currentUser) return;
-      state.votes.push({ id: 'v-' + Date.now(), userId: state.currentUser.id, targetId });
-      showToast('Voting favorit berhasil dikirim!', 'success');
-      renderAll();
-    }
-
-    function calcGuessStats(u, isAllTime = false) {
-      const matchMap = {};
-      (state.matches || []).forEach(m => { matchMap[m.id] = m; });
-      if (isAllTime) {
-        (state.archives || []).forEach(arc => {
-          (arc.matchesSnapshot || []).forEach(m => {
-            if (!matchMap[m.id]) matchMap[m.id] = m;
-          });
-        });
-      }
-
-      const guesses = (state.guesses || []).filter(g => g.userId === u.id);
-      let totalGuesses = 0;
-      let finishedGuesses = 0;
-      let exactHits = 0;
-      let resultHits = 0;
-      let pts = 0;
-
-      const w = getPointWeights();
-      guesses.forEach(g => {
-        const m = matchMap[g.matchId];
-        if (!isAllTime && !m) return;
-        totalGuesses++;
-        pts += w.guessPart;
-        if (m && m.status === 'Selesai') {
-          finishedGuesses++;
-          const gs1 = Number(g.s1);
-          const gs2 = Number(g.s2);
-          const ms1 = Number(m.s1);
-          const ms2 = Number(m.s2);
-          if (Number.isFinite(gs1) && Number.isFinite(gs2) && Number.isFinite(ms1) && Number.isFinite(ms2)) {
-            if (gs1 === ms1 && gs2 === ms2) {
-              exactHits++;
-              resultHits++;
-              pts += w.guessExact;
-            } else if (Math.sign(gs1 - gs2) === Math.sign(ms1 - ms2)) {
-              resultHits++;
-              pts += w.guessResult;
-            }
-          }
-        }
-      });
-
-      const accuracy = finishedGuesses > 0 ? Math.round((resultHits / finishedGuesses) * 100) : 0;
-      const mult = Number.isFinite(Number(w.guessWeightMultiplier)) ? Number(w.guessWeightMultiplier) : 1;
-      const weightedPts = +(pts * mult).toFixed(2);
-      return { totalGuesses, finishedGuesses, exactHits, resultHits, accuracy, pts, weightedPts, mult };
-    }
-
-    function renderStandings() {
-      const isAllTime = standingPeriod === 'alltime';
-      const isAdmin = state.currentRole === 'admin';
-      const students = state.users.filter(u => u.role === 'student' && (standingAngkatan === 'all' || String(u.angkatan) === String(standingAngkatan)));
-      const angkatanList = [...new Set(state.users.filter(u => u.role === 'student' && u.angkatan && u.angkatan !== '-').map(u => String(u.angkatan)))].sort();
-
-      const allStudentsRows = students.map(u => ({ u, st: calcStudentStats(u, isAllTime), compsDetail: getStudentCompBreakdown(u) })).sort((a, b) => b.st.totalPts - a.st.totalPts);
-      const rowsPutra = allStudentsRows.filter(r => (r.u.gender || 'L') === 'L');
-      const rowsPutri = allStudentsRows.filter(r => (r.u.gender || 'L') === 'P');
-      const rowsTebakSkor = students.map(u => ({ u, gs: calcGuessStats(u, isAllTime) })).sort((a, b) => b.gs.pts - a.gs.pts || b.gs.exactHits - a.gs.exactHits || b.gs.accuracy - a.gs.accuracy || b.gs.totalGuesses - a.gs.totalGuesses);
-
-      const classMap = {};
-      students.forEach(u => {
-        const st = calcStudentStats(u, isAllTime);
-        if (!classMap[u.kelas]) classMap[u.kelas] = { kelas: u.kelas, anggota: 0, pts: 0, wins: 0, compsDetail: {} };
-        classMap[u.kelas].anggota++;
-        classMap[u.kelas].pts += st.totalPts;
-        classMap[u.kelas].wins += st.wins;
-        getStudentCompBreakdown(u).forEach(it => {
-          if (!classMap[u.kelas].compsDetail[it.compId]) {
-            classMap[u.kelas].compsDetail[it.compId] = { compId: it.compId, compName: it.compName, rank: it.rank, pts: 0 };
-          }
-          classMap[u.kelas].compsDetail[it.compId].pts += it.pts;
-          if (it.rank && (!classMap[u.kelas].compsDetail[it.compId].rank || it.rank < classMap[u.kelas].compsDetail[it.compId].rank)) {
-            classMap[u.kelas].compsDetail[it.compId].rank = it.rank;
-          }
-        });
-      });
-      const rowsKelas = Object.values(classMap).map(c => ({ ...c, compsDetailArr: Object.values(c.compsDetail) })).sort((a, b) => b.pts - a.pts);
-
-      const activeStudentRows = standingTab === 'putri' ? rowsPutri : standingTab === 'putra' ? rowsPutra : allStudentsRows;
-      const tabTitle = standingTab === 'putri' ? 'Siswi (Putri)' : standingTab === 'putra' ? 'Siswa (Putra)' : standingTab === 'tebak_skor' ? 'Tebak Skor' : standingTab === 'kelas' ? 'Perkelas' : 'Semua Siswa';
-
-      return `
-        <div class="space-y-4">
-          <div class="glass-panel rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex flex-wrap items-center gap-2">
-              <button onclick="standingPeriod='event';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold ${!isAllTime ? 'bg-brand-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-700'}">Event Aktif</button>
-              <button onclick="standingPeriod='alltime';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold ${isAllTime ? 'bg-amber-500 text-slate-950 font-black' : 'bg-slate-900 text-slate-300 border border-slate-700'}">All Time</button>
-              <select onchange="standingAngkatan=this.value;renderAll(false)" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white">
-                <option value="all" ${standingAngkatan === 'all' ? 'selected' : ''}>Semua Angkatan</option>
-                ${angkatanList.map(a => `<option value="${a}" ${standingAngkatan === a ? 'selected' : ''}>Angkatan ${a}</option>`).join('')}
-              </select>
-              <select onchange="standingCompFilter=this.value;renderAll(false)" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-amber-300">
-                <option value="all" ${standingCompFilter === 'all' ? 'selected' : ''}>Keseluruhan (Semua Lomba)</option>
-                ${state.competitions.map(c => `<option value="${c.id}" ${standingCompFilter === c.id ? 'selected' : ''}>Cabang: ${c.name}</option>`).join('')}
-              </select>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              ${isAdmin ? `
-                <button onclick="showPointWeightPanel=!showPointWeightPanel;renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/40">
-                  <i class="fa-solid fa-sliders mr-1"></i>Atur Bobot Poin
-                </button>
-              ` : ''}
-              <button onclick="standingTab='siswa';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold ${standingTab === 'siswa' ? 'bg-sky-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-700'}">Semua</button>
-              <button onclick="standingTab='putra';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold ${standingTab === 'putra' ? 'bg-blue-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-700'}">Siswa</button>
-              <button onclick="standingTab='putri';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold ${standingTab === 'putri' ? 'bg-pink-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-700'}">Siswi</button>
-              <button onclick="standingTab='tebak_skor';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold ${standingTab === 'tebak_skor' ? 'bg-amber-500 text-slate-950 font-black' : 'bg-slate-900 text-slate-300 border border-slate-700'}">Tebak Skor</button>
-              <button onclick="standingTab='kelas';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold ${standingTab === 'kelas' ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-700'}">Perkelas</button>
-            </div>
-          </div>
-          ${isAdmin && showPointWeightPanel ? `
-            <div class="glass-panel rounded-2xl p-4 border border-emerald-500/30 space-y-3">
-              <div class="flex items-center justify-between">
-                <h4 class="text-xs font-black text-emerald-300 uppercase"><i class="fa-solid fa-sliders mr-1"></i>Pengaturan Bobot Poin Klasemen</h4>
-                <button onclick="showPointWeightPanel=false;renderAll(false)" class="text-slate-400 hover:text-white text-xs"><i class="fa-solid fa-xmark"></i></button>
-              </div>
-              <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
-                <label class="space-y-1"><span class="text-slate-400">Partisipasi</span><input id="pw-part" type="number" value="${state.pointWeights?.participation ?? 2}" class="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold" /></label>
-                <label class="space-y-1"><span class="text-slate-400">Menang</span><input id="pw-win" type="number" value="${state.pointWeights?.win ?? 3}" class="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold" /></label>
-                <label class="space-y-1"><span class="text-slate-400">Seri</span><input id="pw-draw" type="number" value="${state.pointWeights?.draw ?? 1}" class="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold" /></label>
-                <label class="space-y-1"><span class="text-slate-400">Juara 1 Juri</span><input id="pw-j1" type="number" value="${state.pointWeights?.jury1 ?? 10}" class="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold" /></label>
-                <label class="space-y-1"><span class="text-slate-400">Juara 2 Juri</span><input id="pw-j2" type="number" value="${state.pointWeights?.jury2 ?? 7}" class="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold" /></label>
-                <label class="space-y-1"><span class="text-slate-400">Juara 3 Juri</span><input id="pw-j3" type="number" value="${state.pointWeights?.jury3 ?? 5}" class="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold" /></label>
-              </div>
-              <div class="flex justify-end">
-                <button onclick="savePointWeights()" class="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Simpan Bobot & Hitung Ulang</button>
-              </div>
-            </div>
-          ` : ''}
-          ${standingCompFilter !== 'all' ? (() => {
-            const comp = getCompById(standingCompFilter);
-            const compMatches = comp ? state.matches.filter(m => m.compId === comp.id) : [];
-            const rankings = comp ? getBracketRankings(comp, compMatches) : [];
-            return `
-              <div class="glass-panel rounded-2xl overflow-hidden border border-amber-400/30">
-                <div class="px-4 py-3 bg-[#0b234d] border-b border-amber-400/30 flex items-center justify-between gap-2">
-                  <div>
-                    <h4 class="text-xs font-black text-amber-300 uppercase">Klasemen Khusus Cabang: ${comp ? comp.name : standingCompFilter}</h4>
-                    <p class="text-[10px] text-slate-300">Format: ${comp ? comp.format : '-'} • Sinkron langsung dengan Bagan & Jadwal</p>
-                  </div>
-                  <button onclick="selectedCompId='${standingCompFilter}';setMenu('competitions')" class="px-2.5 py-1 rounded-lg bg-slate-900/80 hover:bg-slate-800 text-sky-300 text-[10px] font-bold">Buka Bagan</button>
-                </div>
-                <div class="overflow-x-auto">
-                  <table class="w-full text-xs text-left min-w-[520px]">
-                    <thead class="bg-slate-900/90 text-slate-400 uppercase text-[10px]">
-                      <tr><th class="p-3 text-center">#</th><th class="p-3">Peserta / Tim</th><th class="p-3 text-center">Main</th><th class="p-3 text-center">M-S-K</th><th class="p-3 text-right">${rankings[0]?.metricLabel || 'PTS'}</th></tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-800">
-                      ${rankings.length === 0 ? `<tr><td colspan="5" class="p-5 text-center text-slate-400">Belum ada peserta di cabang ini.</td></tr>` : rankings.map((r, i) => `
-                        <tr class="hover:bg-slate-900/40">
-                          <td class="p-3 text-center font-black ${i < 3 ? 'text-amber-300' : 'text-slate-400'}">${i === 0 ? '<i class="fa-solid fa-crown text-amber-400 mr-1 text-[10px]"></i>' : ''}${i + 1}</td>
-                          <td class="p-3">
-                            <div class="flex items-center gap-2.5">
-                              ${getParticipantAvatar(r.uid, 'w-7 h-7')}
-                              <div>
-                                <p class="font-bold text-white">${r.label}</p>
-                                <p class="text-[10px] text-slate-400">${r.sub}</p>
-                              </div>
-                            </div>
-                          </td>
-                          <td class="p-3 text-center text-slate-300">${r.play}</td>
-                          <td class="p-3 text-center text-slate-300">${r.win}-${r.draw}-${r.loss}</td>
-                          <td class="p-3 text-right font-black text-amber-300">${r.pts}</td>
-                        </tr>
-                      `).join('')}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            `;
-          })() : `
-          <div class="glass-panel rounded-2xl overflow-hidden">
-            <div class="px-4 py-2.5 bg-slate-900/70 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
-              <p class="text-xs font-black text-amber-300 uppercase">
-                <i class="fa-solid ${standingTab === 'tebak_skor' ? 'fa-bullseye' : standingTab === 'kelas' ? 'fa-school' : 'fa-ranking-star'} mr-1.5"></i>
-                Klasemen ${tabTitle} • ${isAllTime ? 'All Time' : 'Event Aktif'}
-              </p>
-              <span class="text-[10px] font-bold text-slate-400">${isAllTime ? 'Termasuk riwayat arsip' : state.activeEvent}</span>
-            </div>
-            <div class="overflow-x-auto">
-              ${(standingTab === 'siswa' || standingTab === 'putra' || standingTab === 'putri') ? `
-                <table class="w-full text-xs text-left min-w-[680px]">
-                  <thead class="bg-slate-900/90 text-slate-400 uppercase text-[10px]">
-                    <tr><th class="p-3 text-center">#</th><th class="p-3">${standingTab === 'putri' ? 'Nama Siswi' : 'Nama Siswa'}</th><th class="p-3 text-center">L/P</th><th class="p-3 text-center">Kelas</th><th class="p-3">Rincian Lomba & Poin</th><th class="p-3 text-center">Menang</th><th class="p-3 text-center">Bonus Tebak</th><th class="p-3 text-right">Total Poin</th></tr>
-                  </thead>
-                  <tbody class="divide-y divide-slate-800">
-                    ${activeStudentRows.length === 0 ? `<tr><td colspan="8" class="p-6 text-center text-slate-400">Belum ada data ${tabTitle} pada filter ini.</td></tr>` : activeStudentRows.map((r, i) => `
-                      <tr class="hover:bg-slate-900/40">
-                        <td class="p-3 text-center font-black ${i < 3 ? 'text-amber-300' : 'text-slate-400'}">${i === 0 ? '<i class="fa-solid fa-crown text-amber-400 mr-1 text-[10px]"></i>' : ''}${i + 1}</td>
-                        <td class="p-3 font-bold text-white">
-                          <div class="flex items-center gap-2.5">
-                            ${getParticipantAvatar(r.u.id, 'w-7 h-7')}
-                            <span class="truncate">${r.u.name}</span>
-                          </div>
-                        </td>
-                        <td class="p-3 text-center">
-                          <span class="px-2 py-0.5 rounded font-bold text-[10px] ${(r.u.gender || 'L') === 'P' ? 'bg-pink-500/20 text-pink-300' : 'bg-sky-500/20 text-sky-300'}">${r.u.gender || 'L'}</span>
-                        </td>
-                        <td class="p-3 text-center text-sky-300 font-semibold">${r.u.kelas}</td>
-                        <td class="p-3">${renderCompBadgesHtml(r.compsDetail)}</td>
-                        <td class="p-3 text-center text-emerald-300 font-bold">${r.st.wins}</td>
-                        <td class="p-3 text-center text-sky-300 font-bold">+${r.st.guessBonusPts || 0}</td>
-                        <td class="p-3 text-right font-black text-amber-300">${r.st.totalPts}</td>
-                      </tr>
-                    `).join('')}
-                  </tbody>
-                </table>
-              ` : standingTab === 'tebak_skor' ? `
-                <table class="w-full text-xs text-left min-w-[680px]">
-                  <thead class="bg-slate-900/90 text-slate-400 uppercase text-[10px]">
-                    <tr>
-                      <th class="p-3 text-center">#</th>
-                      <th class="p-3">Nama Siswa / Siswi</th>
-                      <th class="p-3 text-center">Kelas</th>
-                      <th class="p-3 text-center">Total Tebakan</th>
-                      <th class="p-3 text-center">Skor Tepat</th>
-                      <th class="p-3 text-center">Akurasi</th>
-                      <th class="p-3 text-right">Poin Tebak Skor</th>
-                    </tr>
-                  </thead>
-                  <tbody class="divide-y divide-slate-800">
-                    ${rowsTebakSkor.length === 0 ? `<tr><td colspan="7" class="p-6 text-center text-slate-400">Belum ada data tebak skor pada filter ini.</td></tr>` : rowsTebakSkor.map((r, i) => `
-                      <tr class="hover:bg-slate-900/40">
-                        <td class="p-3 text-center font-black ${i < 3 ? 'text-amber-300' : 'text-slate-400'}">${i === 0 ? '<i class="fa-solid fa-crown text-amber-400 mr-1 text-[10px]"></i>' : ''}${i + 1}</td>
-                        <td class="p-3 font-bold text-white">
-                          <div class="flex items-center gap-2.5">
-                            ${getParticipantAvatar(r.u.id, 'w-7 h-7')}
-                            <span class="truncate">${r.u.name}</span>
-                          </div>
-                        </td>
-                        <td class="p-3 text-center text-sky-300 font-semibold">${r.u.kelas}</td>
-                        <td class="p-3 text-center text-slate-200 font-bold">${r.gs.totalGuesses}</td>
-                        <td class="p-3 text-center text-emerald-300 font-bold">${r.gs.exactHits}</td>
-                        <td class="p-3 text-center text-sky-300 font-semibold">${r.gs.accuracy}%</td>
-                        <td class="p-3 text-right font-black text-amber-300">${r.gs.pts}</td>
-                      </tr>
-                    `).join('')}
-                  </tbody>
-                </table>
-              ` : `
-                <table class="w-full text-xs text-left min-w-[660px]">
-                  <thead class="bg-slate-900/90 text-slate-400 uppercase text-[10px]">
-                    <tr><th class="p-3 text-center">#</th><th class="p-3">Kelas / Tim</th><th class="p-3">Rincian Cabang & Poin</th><th class="p-3 text-center">Anggota</th><th class="p-3 text-center">Menang</th><th class="p-3 text-right">Total Poin</th>${isAdmin ? '<th class="p-3 text-right">Foto/Logo</th>' : ''}</tr>
-                  </thead>
-                  <tbody class="divide-y divide-slate-800">
-                    ${rowsKelas.map((r, i) => {
-                      const clsLogo = getClassLogoUrl(r.kelas);
-                      return `
-                      <tr class="hover:bg-slate-900/40">
-                        <td class="p-3 text-center font-black ${i < 3 ? 'text-amber-300' : 'text-slate-400'}">${i === 0 ? '<i class="fa-solid fa-crown text-amber-400 mr-1 text-[10px]"></i>' : ''}${i + 1}</td>
-                        <td class="p-3 font-bold text-white">
-                          <div class="flex items-center gap-2.5">
-                            ${clsLogo ? `<img src="${clsLogo}" alt="Kelas ${r.kelas}" class="w-7 h-7 rounded-full object-cover border border-amber-400/60 shrink-0" />` : `<span class="w-7 h-7 rounded-full bg-slate-800 border border-amber-400/40 flex items-center justify-center text-[10px] font-black text-amber-300 shrink-0">${r.kelas}</span>`}
-                            <span>Kelas ${r.kelas}</span>
-                          </div>
-                        </td>
-                        <td class="p-3">${renderCompBadgesHtml(r.compsDetailArr)}</td>
-                        <td class="p-3 text-center text-slate-300">${r.anggota}</td>
-                        <td class="p-3 text-center text-emerald-300 font-bold">${r.wins}</td>
-                        <td class="p-3 text-right font-black text-amber-300">${r.pts}</td>
-                        ${isAdmin ? `<td class="p-3 text-right"><button onclick="openClassLogoModal('${r.kelas}')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-[10px] font-bold" title="Edit Logo/Foto Kelas ${r.kelas}"><i class="fa-solid fa-image mr-1"></i>Edit Foto</button></td>` : ''}
-                      </tr>
-                    `;
-                    }).join('')}
-                  </tbody>
-                </table>
-              `}
-            </div>
-          </div>
-          `}
-        </div>
-      `;
-    }
-
-
-    function openClassLogoModal(kelas) {
-      if (state.currentRole !== 'admin') return;
-      const cur = getClassLogoUrl(kelas);
-      openModal(`
-        <div class="space-y-3">
-          <div class="flex items-center justify-between">
-            <h3 class="font-bold text-white">Edit Foto / Logo Kelas ${kelas}</h3>
-            <button onclick="closeModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
-          </div>
-          <div class="flex items-center gap-3 p-3 rounded-xl bg-slate-900 border border-slate-800">
-            <div id="cls-logo-preview" class="w-16 h-16 rounded-full bg-slate-800 border border-amber-400/50 overflow-hidden flex items-center justify-center shrink-0">
-              ${cur ? `<img src="${cur}" alt="Logo ${kelas}" class="w-full h-full object-cover" />` : `<span class="text-xs font-black text-amber-300">${kelas}</span>`}
-            </div>
-            <div class="space-y-1.5 text-xs">
-              <label class="inline-flex cursor-pointer items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-bold text-[11px]">
-                <i class="fa-solid fa-upload"></i> Upload Foto / Logo
-                <input type="file" accept="image/*" class="hidden" onchange="handleClassLogoFile(event, '${kelas}')" />
-              </label>
-              <button type="button" onclick="clearClassLogoPreview('${kelas}')" class="ml-1 px-2.5 py-1.5 rounded-lg bg-rose-600/20 text-rose-300 font-bold text-[11px]">Hapus</button>
-              <input type="hidden" id="cls-logo-data" value="${cur || ''}" />
-            </div>
-          </div>
-          <div class="flex justify-end gap-2 pt-2">
-            <button onclick="closeModal()" class="px-3 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300">Batal</button>
-            <button onclick="saveClassLogo('${kelas}')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white">Simpan Logo</button>
-          </div>
-        </div>
-      `);
-    }
-
-    function handleClassLogoFile(event, kelas) {
-      const file = event.target.files && event.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = function (e) {
-        const dataUrl = e.target.result;
-        const hidden = document.getElementById('cls-logo-data');
-        const preview = document.getElementById('cls-logo-preview');
-        if (hidden) hidden.value = dataUrl;
-        if (preview) preview.innerHTML = `<img src="${dataUrl}" alt="Logo ${kelas}" class="w-full h-full object-cover" />`;
-      };
-      reader.readAsDataURL(file);
-    }
-
-    function clearClassLogoPreview(kelas) {
-      const hidden = document.getElementById('cls-logo-data');
-      const preview = document.getElementById('cls-logo-preview');
-      if (hidden) hidden.value = '';
-      if (preview) preview.innerHTML = `<span class="text-xs font-black text-amber-300">${kelas}</span>`;
-    }
-
-    function saveClassLogo(kelas) {
-      if (!state.classLogos) state.classLogos = {};
-      const val = (document.getElementById('cls-logo-data')?.value || '').trim();
-      if (val) state.classLogos[kelas] = val;
-      else delete state.classLogos[kelas];
-      closeModal();
-      showToast(`Foto / Logo Kelas ${kelas} berhasil diperbarui & otomatis tampil di Klasemen.`, 'success');
-      renderAll();
-    }
-
-    function openEditTeamLogoModal(compId, teamId) {
-      if (state.currentRole !== 'admin') return;
-      const comp = getCompById(compId);
-      const t = comp && (comp.teams || []).find(x => x.id === teamId);
-      if (!t) return;
-      openModal(`
-        <div class="space-y-3">
-          <div class="flex items-center justify-between">
-            <h3 class="font-bold text-white">Edit Foto / Logo Tim — ${t.name}</h3>
-            <button onclick="closeModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
-          </div>
-          <div class="flex items-center gap-3 p-3 rounded-xl bg-slate-900 border border-slate-800">
-            <div id="edit-team-logo-preview" class="w-16 h-16 rounded-full bg-slate-800 border border-amber-400/50 overflow-hidden flex items-center justify-center shrink-0">
-              ${t.logo ? `<img src="${t.logo}" alt="${t.name}" class="w-full h-full object-cover" />` : `<i class="fa-solid fa-users text-xl text-amber-300"></i>`}
-            </div>
-            <div class="space-y-1.5 text-xs">
-              <label class="inline-flex cursor-pointer items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-bold text-[11px]">
-                <i class="fa-solid fa-upload"></i> Upload Foto / Logo
-                <input type="file" accept="image/*" class="hidden" onchange="handleEditTeamLogoFile(event)" />
-              </label>
-              <button type="button" onclick="clearEditTeamLogoPreview()" class="ml-1 px-2.5 py-1.5 rounded-lg bg-rose-600/20 text-rose-300 font-bold text-[11px]">Hapus</button>
-              <input type="hidden" id="edit-team-logo-data" value="${t.logo || ''}" />
-            </div>
-          </div>
-          <div class="flex justify-end gap-2 pt-2">
-            <button onclick="closeModal()" class="px-3 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300">Batal</button>
-            <button onclick="saveEditTeamLogo('${compId}','${teamId}')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white">Simpan Logo</button>
-          </div>
-        </div>
-      `);
-    }
-
-    function handleEditTeamLogoFile(event) {
-      const file = event.target.files && event.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = function (e) {
-        const dataUrl = e.target.result;
-        const hidden = document.getElementById('edit-team-logo-data');
-        const preview = document.getElementById('edit-team-logo-preview');
-        if (hidden) hidden.value = dataUrl;
-        if (preview) preview.innerHTML = `<img src="${dataUrl}" alt="Logo Tim" class="w-full h-full object-cover" />`;
-      };
-      reader.readAsDataURL(file);
-    }
-
-    function clearEditTeamLogoPreview() {
-      const hidden = document.getElementById('edit-team-logo-data');
-      const preview = document.getElementById('edit-team-logo-preview');
-      if (hidden) hidden.value = '';
-      if (preview) preview.innerHTML = `<i class="fa-solid fa-users text-xl text-amber-300"></i>`;
-    }
-
-    function saveEditTeamLogo(compId, teamId) {
-      const comp = getCompById(compId);
-      const t = comp && (comp.teams || []).find(x => x.id === teamId);
-      if (!t) return;
-      t.logo = (document.getElementById('edit-team-logo-data')?.value || '').trim();
-      closeModal();
-      showToast(`Foto / Logo Tim "${t.name}" berhasil diperbarui.`, 'success');
-      renderAll();
-    }
-
-    function savePointWeights() {
-      const cur = getPointWeights();
-      state.pointWeights = {
-        ...cur,
-        participation: Number(document.getElementById('pw-part')?.value ?? cur.participation),
-        win: Number(document.getElementById('pw-win')?.value ?? cur.win),
-        draw: Number(document.getElementById('pw-draw')?.value ?? cur.draw),
-        jury1: Number(document.getElementById('pw-j1')?.value ?? cur.jury1),
-        jury2: Number(document.getElementById('pw-j2')?.value ?? cur.jury2),
-        jury3: Number(document.getElementById('pw-j3')?.value ?? cur.jury3)
-      };
-      recalculateAllPoints(false);
-      showToast('Bobot poin klasemen berhasil diperbarui & dihitung ulang.', 'success');
-      renderAll();
-    }
-
-    function saveAdminPointWeights() {
-      if (state.currentRole !== 'admin') return;
-      const cur = getPointWeights();
-      const readNum = (id, def) => {
-        const el = document.getElementById(id);
-        if (!el) return def;
-        const n = Number(el.value);
-        return Number.isFinite(n) ? n : def;
-      };
-      state.pointWeights = {
-        ...cur,
-        participation: readNum('adm-pw-part', cur.participation),
-        win: readNum('adm-pw-win', cur.win),
-        draw: readNum('adm-pw-draw', cur.draw),
-        loss: readNum('adm-pw-loss', cur.loss),
-        jury1: readNum('adm-pw-j1', cur.jury1),
-        jury2: readNum('adm-pw-j2', cur.jury2),
-        jury3: readNum('adm-pw-j3', cur.jury3),
-        guessPart: readNum('adm-pw-gp', cur.guessPart),
-        guessExact: readNum('adm-pw-ge', cur.guessExact),
-        guessResult: readNum('adm-pw-gr', cur.guessResult),
-        guessWeightMultiplier: readNum('adm-pw-gm', cur.guessWeightMultiplier),
-        voteReceived: readNum('adm-pw-vote', cur.voteReceived),
-        allTimeBonus: readNum('adm-pw-at', cur.allTimeBonus)
-      };
-      recalculateAllPoints(false);
-      showToast('Seluruh bobot poin Admin berhasil disimpan & dihitung ulang!', 'success');
-      renderAll();
-    }
-
-    function resetPointWeights() {
-      if (state.currentRole !== 'admin') return;
-      state.pointWeights = {
-        mode: 'auto',
-        participation: 2,
-        win: 3,
-        draw: 1,
-        loss: 0,
-        jury1: 10,
-        jury2: 7,
-        jury3: 5,
-        guessPart: 2,
-        guessExact: 3,
-        guessResult: 1,
-        guessWeightMultiplier: 1,
-        guessIncludeInMain: false,
-        voteReceived: 1,
-        allTimeBonus: 10
-      };
-      recalculateAllPoints(false);
-      showToast('Bobot poin dikembalikan ke nilai default & dihitung ulang.', 'info');
-      renderAll();
-    }
-
-    function renderAwards() {
-      const isAllTime = awardsPeriod === 'alltime';
-      const students = state.users.filter(u => u.role === 'student' && (awardsAngkatan === 'all' || String(u.angkatan) === String(awardsAngkatan)));
-      const angkatanList = [...new Set(state.users.filter(u => u.role === 'student' && u.angkatan && u.angkatan !== '-').map(u => String(u.angkatan)))].sort();
-      const topBoy = students.filter(u => (u.gender || 'L') === 'L').map(u => ({ u, st: calcStudentStats(u, isAllTime) })).sort((a, b) => b.st.totalPts - a.st.totalPts)[0];
-      const topGirl = students.filter(u => (u.gender || 'L') === 'P').map(u => ({ u, st: calcStudentStats(u, isAllTime) })).sort((a, b) => b.st.totalPts - a.st.totalPts)[0];
-      const classMap = {};
-      students.forEach(u => {
-        const pts = calcStudentStats(u, isAllTime).totalPts;
-        if (!classMap[u.kelas]) classMap[u.kelas] = { kelas: u.kelas, pts: 0 };
-        classMap[u.kelas].pts += pts;
-      });
-      const topClass = Object.values(classMap).sort((a, b) => b.pts - a.pts)[0];
-
-      return `
-        <div class="space-y-4">
-          <div class="glass-panel rounded-2xl p-4 flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap items-center gap-2">
-              <button onclick="awardsPeriod='event';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold ${!isAllTime ? 'bg-brand-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-700'}">Event Aktif</button>
-              <button onclick="awardsPeriod='alltime';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold ${isAllTime ? 'bg-amber-500 text-slate-950 font-black' : 'bg-slate-900 text-slate-300 border border-slate-700'}">All Time</button>
-            </div>
-            <select onchange="awardsAngkatan=this.value;renderAll(false)" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white">
-              <option value="all" ${awardsAngkatan === 'all' ? 'selected' : ''}>Semua Angkatan</option>
-              ${angkatanList.map(a => `<option value="${a}" ${awardsAngkatan === a ? 'selected' : ''}>Angkatan ${a}</option>`).join('')}
-            </select>
-          </div>
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div class="glass-panel rounded-2xl p-5 text-center border border-sky-500/40 space-y-2">
-              <i class="fa-solid fa-crown text-3xl text-amber-400"></i>
-              <p class="text-[11px] font-black text-sky-300 uppercase">Siswa Terbaik</p>
-              <p class="text-lg font-black text-white">${topBoy ? topBoy.u.name : '-'}</p>
-              <p class="text-xs text-slate-400">${topBoy ? `Kelas ${topBoy.u.kelas} • ${topBoy.st.totalPts} PTS` : '-'}</p>
-            </div>
-            <div class="glass-panel rounded-2xl p-5 text-center border border-pink-500/40 space-y-2">
-              <i class="fa-solid fa-crown text-3xl text-amber-400"></i>
-              <p class="text-[11px] font-black text-pink-300 uppercase">Siswi Terbaik</p>
-              <p class="text-lg font-black text-white">${topGirl ? topGirl.u.name : '-'}</p>
-              <p class="text-xs text-slate-400">${topGirl ? `Kelas ${topGirl.u.kelas} • ${topGirl.st.totalPts} PTS` : '-'}</p>
-            </div>
-            <div class="glass-panel rounded-2xl p-5 text-center border border-amber-400/50 space-y-2">
-              <i class="fa-solid fa-trophy text-3xl text-amber-400"></i>
-              <p class="text-[11px] font-black text-amber-300 uppercase">Kelas Terbaik</p>
-              <p class="text-lg font-black text-white">${topClass ? `Kelas ${topClass.kelas}` : '-'}</p>
-              <p class="text-xs text-slate-400">${topClass ? `${topClass.pts} Total PTS` : '-'}</p>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    function renderRecords() {
-      const isAllTime = recordsPeriod === 'alltime';
-      const students = state.users.filter(u => u.role === 'student' && (recordsAngkatan === 'all' || String(u.angkatan) === String(recordsAngkatan)));
-      const angkatanList = [...new Set(state.users.filter(u => u.role === 'student' && u.angkatan && u.angkatan !== '-').map(u => String(u.angkatan)))].sort();
-      const topWin = students.map(u => ({ u, st: calcStudentStats(u, isAllTime) })).sort((a, b) => b.st.wins - a.st.wins)[0];
-      const topPts = students.map(u => ({ u, st: calcStudentStats(u, isAllTime) })).sort((a, b) => b.st.totalPts - a.st.totalPts)[0];
-      return `
-        <div class="space-y-4">
-          <div class="glass-panel rounded-2xl p-4 flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap items-center gap-2">
-              <button onclick="recordsPeriod='event';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold ${!isAllTime ? 'bg-brand-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-700'}">Event Aktif</button>
-              <button onclick="recordsPeriod='alltime';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold ${isAllTime ? 'bg-amber-500 text-slate-950 font-black' : 'bg-slate-900 text-slate-300 border border-slate-700'}">All Time</button>
-            </div>
-            <select onchange="recordsAngkatan=this.value;renderAll(false)" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white">
-              <option value="all" ${recordsAngkatan === 'all' ? 'selected' : ''}>Semua Angkatan</option>
-              ${angkatanList.map(a => `<option value="${a}" ${recordsAngkatan === a ? 'selected' : ''}>Angkatan ${a}</option>`).join('')}
-            </select>
-          </div>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div class="glass-panel rounded-2xl p-5 border border-emerald-500/30 space-y-1">
-              <p class="text-[11px] font-black text-emerald-300 uppercase">Kemenangan Terbanyak</p>
-              <p class="text-xl font-black text-white">${topWin ? topWin.u.name : '-'}</p>
-              <p class="text-xs text-slate-400">${topWin ? `${topWin.st.wins} Kemenangan` : '-'}</p>
-            </div>
-            <div class="glass-panel rounded-2xl p-5 border border-amber-400/30 space-y-1">
-              <p class="text-[11px] font-black text-amber-300 uppercase">Poin Tertinggi</p>
-              <p class="text-xl font-black text-white">${topPts ? topPts.u.name : '-'}</p>
-              <p class="text-xs text-slate-400">${topPts ? `${topPts.st.totalPts} PTS` : '-'}</p>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    function renderDocs() {
-      const students = state.users.filter(u => u.role === 'student');
-      const ranked = students.map(u => ({ u, st: calcStudentStats(u, false) })).sort((a, b) => b.st.totalPts - a.st.totalPts);
-      return `
-        <div class="space-y-4">
-          <div class="glass-panel rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 class="text-sm font-black text-white">Dokumentasi & Laporan Kegiatan</h3>
-              <p class="text-[11px] text-slate-400">Ringkasan resmi ${state.activeEvent} siap cetak atau simpan PDF.</p>
-            </div>
-            <button onclick="window.print()" class="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-xs font-bold">
-              <i class="fa-solid fa-print mr-1"></i>Cetak / PDF
-            </button>
-          </div>
-          <div class="glass-panel rounded-2xl p-5 space-y-3 text-xs text-slate-200">
-            <h4 class="text-sm font-black text-amber-300">Rekap Juara Sementara</h4>
-            <ol class="list-decimal list-inside space-y-1">
-              ${ranked.slice(0, 5).map(r => `<li><b>${r.u.name}</b> (Kelas ${r.u.kelas}) — <span class="text-amber-300 font-bold">${r.st.totalPts} PTS</span></li>`).join('')}
-            </ol>
-          </div>
-        </div>
-      `;
-    }
-
-    function renderProfile() {
-      if (state.currentRole !== 'student' || !state.currentUser) {
-        return placeholderPanel('Profil Siswa', 'Silakan Login sebagai Siswa untuk melihat dan memperbarui profil pribadi.');
-      }
-      const u = getUser(state.currentUser.id) || state.currentUser;
-      const st = calcStudentStats(u, false);
-      return `
-        <div class="glass-panel rounded-2xl p-5 max-w-2xl space-y-4">
-          <div class="flex items-center gap-4">
-            <div class="w-16 h-16 rounded-2xl bg-slate-800 border border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
-              ${u.photo ? `<img src="${u.photo}" alt="Foto" class="w-full h-full object-cover" />` : `<i class="fa-solid fa-user-graduate text-2xl text-sky-300"></i>`}
-            </div>
-            <div>
-              <h3 class="text-base font-black text-white">${u.name}</h3>
-              <p class="text-xs text-slate-400">Kelas ${u.kelas} • Angkatan ${u.angkatan || '-'} • ${st.totalPts} PTS</p>
-            </div>
-          </div>
-          <div class="grid grid-cols-1 gap-3 text-xs">
-            <label class="space-y-1">
-              <span class="text-slate-400">Motto Pribadi</span>
-              <input id="prof-motto" value="${u.motto || ''}" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
-            </label>
-            <label class="space-y-1">
-              <span class="text-slate-400">Bio Singkat</span>
-              <textarea id="prof-bio" rows="3" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white">${u.bio || ''}</textarea>
-            </label>
-          </div>
-          <div class="flex flex-wrap gap-2">
-            <button onclick="saveSelfProfile()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Simpan Profil</button>
-            <button onclick="openChangePasswordModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold">Ganti Sandi</button>
-          </div>
-        </div>
-      `;
-    }
-
-    function saveSelfProfile() {
-      if (!state.currentUser) return;
-      const u = getUser(state.currentUser.id);
-      if (u) {
-        u.motto = document.getElementById('prof-motto').value.trim();
-        u.bio = document.getElementById('prof-bio').value.trim();
-      }
-      showToast('Profil pribadi berhasil diperbarui.', 'success');
-      renderAll();
-    }
-
-
-    // =========================================================================
-    // INFORMASI, PENGUMUMAN ADMIN & ATURAN SETIAP LOMBA
-    // =========================================================================
-    let infoTab = 'semua'; // 'semua' | 'pengumuman' | 'aturan'
-
-    function parseGDriveMediaLink(url) {
-      if (!url || typeof url !== 'string') return null;
-      const trimmed = url.trim();
-      if (!trimmed) return null;
-      const match = trimmed.match(/\/d\/([a-zA-Z0-9_-]+)/) || trimmed.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-      if (match && match[1]) {
-        const id = match[1];
-        return {
-          isGDrive: true,
-          id,
-          imageUrl: `https://drive.google.com/thumbnail?id=${id}&sz=w1000`,
-          previewUrl: `https://drive.google.com/file/d/${id}/preview`,
-          openUrl: `https://drive.google.com/file/d/${id}/view`
-        };
-      }
-      return {
-        isGDrive: false,
-        id: null,
-        imageUrl: trimmed,
-        previewUrl: trimmed,
-        openUrl: trimmed
-      };
-    }
-
-    function renderAnnouncementMediaPreview(a) {
-      const url = (a && a.mediaUrl || '').trim();
-      if (!url) return '';
-      const info = parseGDriveMediaLink(url);
-      if (!info) return '';
-      const type = (a.mediaType || 'auto').toLowerCase();
-      const isVideoByExt = /\.(mp4|webm|ogg|mov)(\?|$)/i.test(url);
-
-      let previewHtml = '';
-      if (type === 'image') {
-        previewHtml = `
-          <div class="rounded-xl overflow-hidden bg-slate-950/90 border border-slate-800 max-w-2xl">
-            <img src="${info.imageUrl}" alt="Lampiran Foto Pengumuman" loading="lazy"
-                 onerror="this.onerror=null;this.parentElement.innerHTML='<iframe src=\'${info.previewUrl}\' class=\'w-full h-72 sm:h-80 border-0\' allow=\'autoplay\' allowfullscreen></iframe>';"
-                 class="w-full max-h-96 object-contain bg-slate-950 mx-auto" />
-          </div>
-        `;
-      } else if (type === 'video') {
-        if (info.isGDrive) {
-          previewHtml = `
-            <div class="rounded-xl overflow-hidden bg-slate-950/90 border border-slate-800 max-w-2xl">
-              <iframe src="${info.previewUrl}" class="w-full h-64 sm:h-80 border-0" allow="autoplay; encrypted-media" allowfullscreen></iframe>
-            </div>
-          `;
-        } else if (isVideoByExt) {
-          previewHtml = `
-            <div class="rounded-xl overflow-hidden bg-slate-950/90 border border-slate-800 max-w-2xl">
-              <video src="${info.previewUrl}" controls class="w-full max-h-96 bg-black"></video>
-            </div>
-          `;
-        } else {
-          previewHtml = `
-            <div class="rounded-xl overflow-hidden bg-slate-950/90 border border-slate-800 max-w-2xl">
-              <iframe src="${info.previewUrl}" class="w-full h-64 sm:h-80 border-0" allow="autoplay; encrypted-media" allowfullscreen></iframe>
-            </div>
-          `;
-        }
-      } else {
-        // Mode 'auto'
-        if (info.isGDrive) {
-          previewHtml = `
-            <div class="rounded-xl overflow-hidden bg-slate-950/90 border border-slate-800 max-w-2xl">
-              <iframe src="${info.previewUrl}" class="w-full h-64 sm:h-80 border-0" allow="autoplay; encrypted-media" allowfullscreen></iframe>
-            </div>
-          `;
-        } else if (isVideoByExt) {
-          previewHtml = `
-            <div class="rounded-xl overflow-hidden bg-slate-950/90 border border-slate-800 max-w-2xl">
-              <video src="${info.previewUrl}" controls class="w-full max-h-96 bg-black"></video>
-            </div>
-          `;
-        } else {
-          previewHtml = `
-            <div class="rounded-xl overflow-hidden bg-slate-950/90 border border-slate-800 max-w-2xl">
-              <img src="${info.imageUrl}" alt="Lampiran Pengumuman" loading="lazy"
-                   onerror="this.onerror=null;this.parentElement.innerHTML='<iframe src=\'${info.previewUrl}\' class=\'w-full h-64 sm:h-80 border-0\' allow=\'autoplay\' allowfullscreen></iframe>';"
-                   class="w-full max-h-96 object-contain bg-slate-950 mx-auto" />
-            </div>
-          `;
-        }
-      }
-
-      return `
-        <div class="pt-2 space-y-2">
-          ${previewHtml}
-          <div class="flex flex-wrap items-center gap-2">
-            <a href="${info.openUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/40 text-sky-300 text-[11px] font-bold transition">
-              <i class="fa-brands fa-google-drive"></i>
-              <span>Buka di Google Drive</span>
-              <i class="fa-solid fa-up-right-from-square text-[9px]"></i>
-            </a>
-          </div>
-        </div>
-      `;
-    }
-
-    function openAddAnnouncementModal() {
-      if (state.currentRole !== 'admin') return;
-      openModal(`
-        <div class="space-y-3">
-          <div class="flex items-center justify-between">
-            <h3 class="font-bold text-white"><i class="fa-solid fa-bullhorn text-amber-400 mr-2"></i>Tambah Pengumuman Admin</h3>
-            <button onclick="closeModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
-          </div>
-          <label class="block space-y-1 text-xs">
-            <span class="text-slate-400">Judul Pengumuman</span>
-            <input id="ann-title" placeholder="mis: Perubahan Jadwal Semifinal Futsal" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
-          </label>
-          <div class="grid grid-cols-2 gap-2 text-xs">
-            <label class="space-y-1">
-              <span class="text-slate-400">Kategori</span>
-              <select id="ann-category" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white">
-                <option value="Pengumuman">Pengumuman</option>
-                <option value="Jadwal">Perubahan Jadwal</option>
-                <option value="Penting">Penting / Mendesak</option>
-                <option value="Agenda">Agenda</option>
-              </select>
-            </label>
-            <label class="flex items-center gap-2 pt-5 cursor-pointer">
-              <input id="ann-pinned" type="checkbox" class="accent-amber-400 rounded" />
-              <span class="text-amber-300 font-bold">Sematkan di atas (Pin)</span>
-            </label>
-          </div>
-          <label class="block space-y-1 text-xs">
-            <span class="text-slate-400">Isi Pengumuman</span>
-            <textarea id="ann-content" rows="4" placeholder="Tuliskan detail pengumuman atau pemberitahuan..." class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white leading-relaxed"></textarea>
-          </label>
-          <div class="p-3 rounded-xl bg-slate-900/80 border border-sky-500/30 space-y-2 text-xs">
-            <p class="font-bold text-sky-300 flex items-center gap-1.5"><i class="fa-brands fa-google-drive"></i> Lampiran Link Google Drive — Foto / Video (Opsional)</p>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <label class="space-y-1 sm:col-span-2">
-                <span class="text-slate-400 text-[11px]">Link File Google Drive</span>
-                <input id="ann-media-url" placeholder="https://drive.google.com/file/d/.../view?usp=sharing" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
-              </label>
-              <label class="space-y-1">
-                <span class="text-slate-400 text-[11px]">Tipe Preview</span>
-                <select id="ann-media-type" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
-                  <option value="auto">Otomatis</option>
-                  <option value="image">Foto / Gambar</option>
-                  <option value="video">Video</option>
-                </select>
-              </label>
-            </div>
-            <p class="text-[10px] text-slate-400">Pastikan akses file di Google Drive disetel ke <b>Siapa saja yang memiliki link (Viewer)</b> agar preview tampil di umum/siswa.</p>
-          </div>
-          <div class="flex justify-end gap-2 pt-2">
-            <button onclick="closeModal()" class="px-3 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300">Batal</button>
-            <button onclick="saveAnnouncement(null)" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white">Publikasikan</button>
-          </div>
-        </div>
-      `);
-    }
-
-    function openEditAnnouncementModal(id) {
-      if (state.currentRole !== 'admin') return;
-      const a = (state.announcements || []).find(x => x.id === id);
-      if (!a) return;
-      openModal(`
-        <div class="space-y-3">
-          <div class="flex items-center justify-between">
-            <h3 class="font-bold text-white"><i class="fa-solid fa-pen text-amber-400 mr-2"></i>Edit Pengumuman</h3>
-            <button onclick="closeModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
-          </div>
-          <label class="block space-y-1 text-xs">
-            <span class="text-slate-400">Judul Pengumuman</span>
-            <input id="ann-title" value="${(a.title || '').replace(/"/g, '&quot;')}" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
-          </label>
-          <div class="grid grid-cols-2 gap-2 text-xs">
-            <label class="space-y-1">
-              <span class="text-slate-400">Kategori</span>
-              <select id="ann-category" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white">
-                <option value="Pengumuman" ${a.category === 'Pengumuman' ? 'selected' : ''}>Pengumuman</option>
-                <option value="Jadwal" ${a.category === 'Jadwal' ? 'selected' : ''}>Perubahan Jadwal</option>
-                <option value="Penting" ${a.category === 'Penting' ? 'selected' : ''}>Penting / Mendesak</option>
-                <option value="Agenda" ${a.category === 'Agenda' ? 'selected' : ''}>Agenda</option>
-              </select>
-            </label>
-            <label class="flex items-center gap-2 pt-5 cursor-pointer">
-              <input id="ann-pinned" type="checkbox" ${a.pinned ? 'checked' : ''} class="accent-amber-400 rounded" />
-              <span class="text-amber-300 font-bold">Sematkan di atas (Pin)</span>
-            </label>
-          </div>
-          <label class="block space-y-1 text-xs">
-            <span class="text-slate-400">Isi Pengumuman</span>
-            <textarea id="ann-content" rows="4" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white leading-relaxed">${a.content || ''}</textarea>
-          </label>
-          <div class="p-3 rounded-xl bg-slate-900/80 border border-sky-500/30 space-y-2 text-xs">
-            <p class="font-bold text-sky-300 flex items-center gap-1.5"><i class="fa-brands fa-google-drive"></i> Lampiran Link Google Drive — Foto / Video (Opsional)</p>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <label class="space-y-1 sm:col-span-2">
-                <span class="text-slate-400 text-[11px]">Link File Google Drive</span>
-                <input id="ann-media-url" value="${(a.mediaUrl || '').replace(/"/g, '&quot;')}" placeholder="https://drive.google.com/file/d/.../view?usp=sharing" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
-              </label>
-              <label class="space-y-1">
-                <span class="text-slate-400 text-[11px]">Tipe Preview</span>
-                <select id="ann-media-type" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
-                  <option value="auto" ${(!a.mediaType || a.mediaType === 'auto') ? 'selected' : ''}>Otomatis</option>
-                  <option value="image" ${a.mediaType === 'image' ? 'selected' : ''}>Foto / Gambar</option>
-                  <option value="video" ${a.mediaType === 'video' ? 'selected' : ''}>Video</option>
-                </select>
-              </label>
-            </div>
-            <p class="text-[10px] text-slate-400">Pastikan akses file di Google Drive disetel ke <b>Siapa saja yang memiliki link (Viewer)</b> agar preview tampil di umum/siswa.</p>
-          </div>
-          <div class="flex justify-end gap-2 pt-2">
-            <button onclick="closeModal()" class="px-3 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300">Batal</button>
-            <button onclick="saveAnnouncement('${a.id}')" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-xs font-bold text-white">Simpan Perubahan</button>
-          </div>
-        </div>
-      `);
-    }
-
-    function saveAnnouncement(id) {
-      const title = (document.getElementById('ann-title')?.value || '').trim();
-      const category = document.getElementById('ann-category')?.value || 'Pengumuman';
-      const content = (document.getElementById('ann-content')?.value || '').trim();
-      const pinned = document.getElementById('ann-pinned')?.checked === true;
-      const mediaUrl = (document.getElementById('ann-media-url')?.value || '').trim();
-      const mediaType = document.getElementById('ann-media-type')?.value || 'auto';
-      if (!title || !content) return showToast('Judul dan isi pengumuman wajib diisi.', 'error');
-      if (!Array.isArray(state.announcements)) state.announcements = [];
-
-      if (id) {
-        const a = state.announcements.find(x => x.id === id);
-        if (a) Object.assign(a, { title, category, content, pinned, mediaUrl, mediaType, updatedAt: new Date().toLocaleString('id-ID') });
-        showToast('Pengumuman berhasil diperbarui.', 'success');
-      } else {
-        state.announcements.unshift({
-          id: 'ann-' + Date.now(),
-          title,
-          category,
-          content,
-          pinned,
-          mediaUrl,
-          mediaType,
-          date: new Date().toLocaleString('id-ID'),
-          author: state.currentUser?.name || 'Administrator'
-        });
-        showToast('Pengumuman baru berhasil dipublikasikan.', 'success');
-      }
-      closeModal();
-      renderAll();
-    }
-
-    function deleteAnnouncement(id) {
-      if (state.currentRole !== 'admin') return;
-      state.announcements = (state.announcements || []).filter(x => x.id !== id);
-      showToast('Pengumuman telah dihapus.', 'info');
-      renderAll();
-    }
-
-    function togglePinAnnouncement(id) {
-      if (state.currentRole !== 'admin') return;
-      const a = (state.announcements || []).find(x => x.id === id);
-      if (!a) return;
-      a.pinned = !a.pinned;
-      showToast(a.pinned ? 'Pengumuman disematkan di atas.' : 'Sematkan pengumuman dilepas.', 'info');
-      renderAll();
-    }
-
-    function renderInfo() {
-      const isAdmin = state.currentRole === 'admin';
-      const anns = [...(state.announcements || [])].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
-      const catBadge = (cat) => {
-        if (cat === 'Penting') return 'bg-rose-500/20 text-rose-300 border-rose-500/40';
-        if (cat === 'Jadwal') return 'bg-sky-500/20 text-sky-300 border-sky-500/40';
-        if (cat === 'Agenda') return 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40';
-        return 'bg-amber-500/20 text-amber-300 border-amber-400/40';
-      };
-
-      const showAnn = infoTab === 'semua' || infoTab === 'pengumuman';
-      const showRules = infoTab === 'semua' || infoTab === 'aturan';
+      const optionsHtml = (selectedId) => isKelas
+        ? classes.map(cls => `<option value="${cls}" ${cls === selectedId ? 'selected' : ''}>Kelas ${cls}</option>`).join('')
+        : students.map(s => `<option value="${s.id}" ${s.id === selectedId ? 'selected' : ''}>${s.name} (${s.kelas})</option>`).join('');
 
       return `
         <div class="space-y-5">
-          <div class="glass-panel rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <!-- Filter Mode & Periode -->
+          <div class="glass-panel rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 border border-amber-400/25">
             <div class="flex flex-wrap items-center gap-2">
-              <button onclick="infoTab='semua';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold transition ${infoTab === 'semua' ? 'bg-brand-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-800'}">Semua</button>
-              <button onclick="infoTab='pengumuman';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold transition ${infoTab === 'pengumuman' ? 'bg-amber-500 text-slate-950 font-black' : 'bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-800'}">Pengumuman Admin (${anns.length})</button>
-              <button onclick="infoTab='aturan';renderAll(false)" class="px-3 py-1.5 rounded-xl text-xs font-bold transition ${infoTab === 'aturan' ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-800'}">Aturan Lomba (${state.competitions.length})</button>
-            </div>
-            ${isAdmin ? `
-              <button onclick="openAddAnnouncementModal()" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black shadow-lg">
-                <i class="fa-solid fa-plus mr-1"></i>Tambah Pengumuman
+              <button onclick="setH2HMode('individu')" class="px-3.5 py-2 rounded-xl text-xs font-black transition ${h2hMode === 'individu' ? 'bg-brand-600 text-white shadow-lg shadow-brand-600/30' : 'bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-800'}">
+                <i class="fa-solid fa-user mr-1.5"></i>Individu (Siswa / Siswi)
               </button>
-            ` : ''}
+              <button onclick="setH2HMode('kelas')" class="px-3.5 py-2 rounded-xl text-xs font-black transition ${h2hMode === 'kelas' ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/30' : 'bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-800'}">
+                <i class="fa-solid fa-school mr-1.5"></i>Perkelas
+              </button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="h2hPeriod='event';renderAll(false)" class="px-3 py-2 rounded-xl text-xs font-bold ${h2hPeriod === 'event' ? 'bg-sky-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-700'}">Event Aktif</button>
+              <button onclick="h2hPeriod='alltime';renderAll(false)" class="px-3 py-2 rounded-xl text-xs font-bold ${h2hPeriod === 'alltime' ? 'bg-amber-500 text-slate-950 font-black' : 'bg-slate-900 text-slate-300 border border-slate-700'}">All Time</button>
+            </div>
           </div>
 
-          ${showAnn ? `
-            <div class="space-y-3">
-              <h3 class="text-sm font-black text-white flex items-center gap-2">
-                <i class="fa-solid fa-bullhorn text-amber-400"></i>
-                <span>Pengumuman Resmi Admin</span>
-              </h3>
-              ${anns.length === 0 ? `
-                <div class="glass-panel rounded-2xl p-6 text-center text-xs text-slate-400">
-                  Belum ada pengumuman dari Admin saat ini.
-                </div>
-              ` : `
-                <div class="grid grid-cols-1 gap-3">
-                  ${anns.map(a => `
-                    <div class="glass-panel rounded-2xl p-4 space-y-2 border ${a.pinned ? 'border-amber-400/50 bg-amber-500/5' : 'border-slate-700/80'}">
-                      <div class="flex flex-wrap items-start justify-between gap-2">
-                        <div class="space-y-1 min-w-0">
-                          <div class="flex flex-wrap items-center gap-2">
-                            ${a.pinned ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[10px] font-black"><i class="fa-solid fa-thumbtack mr-1"></i>Disematkan</span>` : ''}
-                            <span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ${catBadge(a.category)}">${a.category || 'Pengumuman'}</span>
-                            <span class="text-[10px] text-slate-400"><i class="fa-regular fa-clock mr-1"></i>${a.date || '-'}</span>
-                          </div>
-                          <h4 class="text-sm font-black text-white">${a.title}</h4>
-                        </div>
-                        ${isAdmin ? `
-                          <div class="flex items-center gap-1.5 shrink-0">
-                            <button onclick="togglePinAnnouncement('${a.id}')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold ${a.pinned ? 'text-amber-300' : 'text-slate-300'}" title="${a.pinned ? 'Lepas Pin' : 'Sematkan'}">
-                              <i class="fa-solid fa-thumbtack"></i>
-                            </button>
-                            <button onclick="openEditAnnouncementModal('${a.id}')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 text-[10px] font-bold">
-                              <i class="fa-solid fa-pen mr-1"></i>Edit
-                            </button>
-                            <button onclick="deleteAnnouncement('${a.id}')" class="px-2 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600/35 text-rose-300 text-[10px] font-bold">
-                              <i class="fa-solid fa-trash"></i>
-                            </button>
-                          </div>
-                        ` : ''}
-                      </div>
-                      <p class="text-xs text-slate-200 whitespace-pre-line leading-relaxed">${a.content}</p>
-                      ${renderAnnouncementMediaPreview(a)}
-                      <p class="text-[10px] text-slate-400 pt-1">Diposting oleh: <b class="text-slate-300">${a.author || 'Administrator'}</b>${a.updatedAt ? ` • Diperbarui: ${a.updatedAt}` : ''}</p>
-                    </div>
-                  `).join('')}
-                </div>
-              `}
+          <!-- Panggung Duel H2H (Tampilan Tengah Seperti Poster Duel) -->
+          <div class="glass-panel rounded-2xl p-5 sm:p-6 border border-amber-400/35 bg-[radial-gradient(circle_at_top,#0f2a57_0%,#07142a_55%,#030b1a_100%)] space-y-6 shadow-2xl">
+            <div class="text-center space-y-1">
+              <span class="px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-[10px] font-black text-amber-300 tracking-widest uppercase">
+                <i class="fa-solid fa-bolt mr-1"></i>HEAD TO HEAD • ${h2hPeriod === 'alltime' ? 'ALL TIME' : state.activeEvent}
+              </span>
             </div>
-          ` : ''}
 
-          ${showRules ? `
-            <div class="space-y-3">
-              <h3 class="text-sm font-black text-white flex items-center gap-2">
-                <i class="fa-solid fa-book-open text-emerald-400"></i>
-                <span>Aturan Setiap Lomba</span>
-              </h3>
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                ${state.competitions.map(c => `
-                  <div class="glass-panel rounded-2xl p-4 space-y-2.5 border border-slate-700/80 flex flex-col">
-                    <div class="flex items-start justify-between gap-2 border-b border-slate-800 pb-2.5">
-                      <div>
-                        <h4 class="text-sm font-black text-amber-300">${c.name}</h4>
-                        <p class="text-[10px] text-slate-400 mt-0.5">Format: <span class="text-sky-300 font-semibold">${c.format}</span> • ${(c.participants || []).length} peserta</p>
-                      </div>
-                      ${isAdmin ? `
-                        <button onclick="openEditRuleModal('${c.id}')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-[10px] font-bold shrink-0">
-                          <i class="fa-solid fa-pen mr-1"></i>Edit Aturan
-                        </button>
-                      ` : ''}
-                    </div>
-                    <div class="text-xs text-slate-200 whitespace-pre-line leading-relaxed flex-1">
-                      ${c.rules && c.rules.trim() ? c.rules : '<span class="text-slate-500 italic">Aturan untuk lomba ini belum ditambahkan oleh Admin.</span>'}
-                    </div>
+            <div class="grid grid-cols-1 md:grid-cols-11 gap-4 items-center">
+              <!-- Sisi Kiri (A) -->
+              <div class="md:col-span-4 text-center space-y-3">
+                ${getH2HAvatarHtml(h2hMode, h2hA, labelA)}
+                <div>
+                  <h3 class="text-base sm:text-lg font-black text-white">${labelA}</h3>
+                  <p class="text-[11px] text-sky-300 font-semibold">${subA}</p>
+                </div>
+                <select onchange="h2hA=this.value;renderAll(false)" class="w-full max-w-[230px] mx-auto px-3 py-2 rounded-xl bg-slate-950/90 border border-sky-500/50 text-xs font-bold text-white">
+                  ${optionsHtml(h2hA)}
+                </select>
+                <div class="flex items-center justify-center gap-2 pt-1">
+                  <div class="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-400/40">
+                    <p class="text-lg font-black text-emerald-300 leading-none">${h2h.wA}</p>
+                    <p class="text-[9px] font-bold text-emerald-200 mt-0.5">WIN</p>
                   </div>
-                `).join('')}
+                  <div class="px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-400/40">
+                    <p class="text-lg font-black text-amber-300 leading-none">${h2h.dA}</p>
+                    <p class="text-[9px] font-bold text-amber-200 mt-0.5">DRAW</p>
+                  </div>
+                  <div class="px-3 py-1.5 rounded-xl bg-rose-500/15 border border-rose-400/40">
+                    <p class="text-lg font-black text-rose-300 leading-none">${h2h.lA}</p>
+                    <p class="text-[9px] font-bold text-rose-200 mt-0.5">LOSE</p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Tengah (VS + Tukar Posisi) -->
+              <div class="md:col-span-3 flex flex-col items-center justify-center gap-3 py-2">
+                <div class="w-16 h-16 rounded-full bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center text-slate-950 font-black text-2xl shadow-xl shadow-amber-500/30 border-2 border-amber-200">
+                  VS
+                </div>
+                <button onclick="swapH2HSides()" class="px-3 py-1.5 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-slate-600 text-[10px] font-bold text-sky-300 transition">
+                  <i class="fa-solid fa-right-left mr-1"></i>Tukar Sisi
+                </button>
+                <div class="text-center">
+                  <p class="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Total Pertemuan</p>
+                  <p class="text-sm font-black text-amber-300">${h2h.totalFinished} Selesai <span class="text-slate-400 text-[11px]">(${h2h.totalAll} Total)</span></p>
+                </div>
+              </div>
+
+              <!-- Sisi Kanan (B) -->
+              <div class="md:col-span-4 text-center space-y-3">
+                ${getH2HAvatarHtml(h2hMode, h2hB, labelB)}
+                <div>
+                  <h3 class="text-base sm:text-lg font-black text-white">${labelB}</h3>
+                  <p class="text-[11px] text-rose-300 font-semibold">${subB}</p>
+                </div>
+                <select onchange="h2hB=this.value;renderAll(false)" class="w-full max-w-[230px] mx-auto px-3 py-2 rounded-xl bg-slate-950/90 border border-rose-500/50 text-xs font-bold text-white">
+                  ${optionsHtml(h2hB)}
+                </select>
+                <div class="flex items-center justify-center gap-2 pt-1">
+                  <div class="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-400/40">
+                    <p class="text-lg font-black text-emerald-300 leading-none">${h2h.wB}</p>
+                    <p class="text-[9px] font-bold text-emerald-200 mt-0.5">WIN</p>
+                  </div>
+                  <div class="px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-400/40">
+                    <p class="text-lg font-black text-amber-300 leading-none">${h2h.dB}</p>
+                    <p class="text-[9px] font-bold text-amber-200 mt-0.5">DRAW</p>
+                  </div>
+                  <div class="px-3 py-1.5 rounded-xl bg-rose-500/15 border border-rose-400/40">
+                    <p class="text-lg font-black text-rose-300 leading-none">${h2h.lB}</p>
+                    <p class="text-[9px] font-bold text-rose-200 mt-0.5">LOSE</p>
+                  </div>
+                </div>
               </div>
             </div>
-          ` : ''}
-        </div>
-      `;
-    }
 
-    function renderDashboard() {
-      const students = state.users.filter(u => u.role === 'student');
-      const liveMatches = state.matches.filter(m => m.status === 'Live');
-      const doneMatches = state.matches.filter(m => m.status === 'Selesai');
-      const topStudents = students.map(u => ({ u, st: calcStudentStats(u, false) })).sort((a, b) => b.st.totalPts - a.st.totalPts).slice(0, 5);
-      return `
-        <div class="space-y-5">
-          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div class="glass-panel rounded-2xl p-4 border border-slate-700/80"><p class="text-[10px] font-bold text-slate-400 uppercase">Total Lomba</p><p class="text-2xl font-black text-white mt-1">${state.competitions.length}</p></div>
-            <div class="glass-panel rounded-2xl p-4 border border-slate-700/80"><p class="text-[10px] font-bold text-slate-400 uppercase">Peserta Siswa</p><p class="text-2xl font-black text-sky-300 mt-1">${students.length}</p></div>
-            <div class="glass-panel rounded-2xl p-4 border border-rose-500/30"><p class="text-[10px] font-bold text-rose-300 uppercase">Match Live</p><p class="text-2xl font-black text-rose-400 mt-1">${liveMatches.length}</p></div>
-            <div class="glass-panel rounded-2xl p-4 border border-emerald-500/30"><p class="text-[10px] font-bold text-emerald-300 uppercase">Match Selesai</p><p class="text-2xl font-black text-emerald-300 mt-1">${doneMatches.length}</p></div>
+            <!-- Bar Persentase Menang - Seri - Kalah -->
+            <div class="space-y-2 max-w-3xl mx-auto">
+              <div class="flex items-center justify-between text-[11px] font-black">
+                <span class="text-sky-300">${labelA}: ${pctA}%</span>
+                <span class="text-amber-300">Seri: ${pctD}%</span>
+                <span class="text-rose-300">${labelB}: ${pctB}%</span>
+              </div>
+              <div class="w-full h-3 rounded-full bg-slate-900 border border-slate-700 overflow-hidden flex">
+                <div style="width:${h2h.totalFinished ? pctA : 33}%" class="bg-sky-500 transition-all duration-500"></div>
+                <div style="width:${h2h.totalFinished ? pctD : 34}%" class="bg-amber-400 transition-all duration-500"></div>
+                <div style="width:${h2h.totalFinished ? pctB : 33}%" class="bg-rose-500 transition-all duration-500"></div>
+              </div>
+            </div>
+
+            <!-- Narasi Ringkas Statistik H2H -->
+            <div class="max-w-3xl mx-auto p-3.5 rounded-xl bg-slate-950/75 border border-sky-500/30 text-center">
+              <p class="text-xs sm:text-sm text-slate-200 leading-relaxed"><i class="fa-solid fa-chart-line text-amber-400 mr-1.5"></i>${narrative}</p>
+            </div>
           </div>
 
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <div class="lg:col-span-7 glass-panel rounded-2xl p-4 space-y-3">
-              <div class="flex items-center justify-between">
-                <h3 class="text-sm font-black text-white"><i class="fa-solid fa-fire text-rose-400 mr-2"></i>Jadwal Live & Terbaru</h3>
-                <button onclick="setMenu('schedule')" class="text-[11px] font-bold text-sky-300 hover:underline">Lihat Semua</button>
+          <!-- 3 Pertemuan Terakhir -->
+          <div class="glass-panel rounded-2xl overflow-hidden border border-slate-700/80">
+            <div class="px-4 py-3 bg-[#0b234d]/80 border-b border-slate-800 flex items-center justify-between gap-2">
+              <h4 class="text-xs font-black text-amber-300 uppercase tracking-wider"><i class="fa-solid fa-clock-rotate-left mr-1.5"></i>3 Pertemuan Terakhir (L - W - D)</h4>
+              <span class="text-[10px] font-bold text-slate-300">${h2h.last3.length} ditampilkan</span>
+            </div>
+            ${h2h.last3.length === 0 ? `
+              <div class="p-8 text-center text-slate-400 text-xs space-y-1">
+                <i class="fa-solid fa-handshake-simple text-2xl text-slate-600 mb-1"></i>
+                <p class="font-bold text-slate-300">Belum ada riwayat pertemuan</p>
+                <p>Pertandingan antara ${labelA} dan ${labelB} akan otomatis muncul di sini saat tercatat di menu Jadwal & Hasil.</p>
               </div>
-              <div class="space-y-2.5">
-                ${state.matches.slice(0, 4).map(m => `
-                  <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div class="min-w-0">
-                      <p class="text-[10px] font-bold text-amber-300 uppercase">${getCompById(m.compId)?.name || m.compId} • ${m.title}</p>
-                      <p class="font-bold text-white truncate">${getParticipantLabel(m.p1)} vs ${getParticipantLabel(m.p2)}</p>
+            ` : `
+              <div class="divide-y divide-slate-800/80">
+                ${h2h.last3.map(m => `
+                  <div class="p-4 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-900/50 transition">
+                    <div class="min-w-[160px]">
+                      <p class="text-xs font-black text-amber-300">${m.compName} • ${m.title}</p>
+                      <p class="text-[10px] text-slate-400 mt-0.5"><i class="fa-regular fa-calendar mr-1"></i>${m.date || '-'} • ${m.eventLabel}</p>
                     </div>
-                    <div class="flex items-center gap-2">
-                      <span class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 font-black text-amber-300">${m.s1} - ${m.s2}</span>
+                    <div class="flex items-center gap-3 flex-1 justify-center min-w-[260px]">
+                      <div class="flex items-center gap-2 justify-end flex-1 min-w-0">
+                        <span class="text-xs font-bold text-white truncate">${m.actorA}</span>
+                        ${h2hResultBadge(m.resA)}
+                      </div>
+                      <div class="px-3 py-1 rounded-xl bg-slate-950 border border-slate-700 text-sm font-black text-amber-300 shrink-0">
+                        ${m.status === 'Akan Datang' ? 'VS' : `${m.scoreA} – ${m.scoreB}`}
+                      </div>
+                      <div class="flex items-center gap-2 justify-start flex-1 min-w-0">
+                        ${h2hResultBadge(m.resB)}
+                        <span class="text-xs font-bold text-white truncate">${m.actorB}</span>
+                      </div>
+                    </div>
+                    <div class="shrink-0">
                       ${statusBadgeHtml(m.status)}
                     </div>
                   </div>
                 `).join('')}
               </div>
-            </div>
-
-            <div class="lg:col-span-5 glass-panel rounded-2xl p-4 space-y-3">
-              <div class="flex items-center justify-between">
-                <h3 class="text-sm font-black text-white"><i class="fa-solid fa-trophy text-amber-400 mr-2"></i>Top 5 Klasemen</h3>
-                <button onclick="setMenu('standings')" class="text-[11px] font-bold text-amber-300 hover:underline">Klasemen</button>
-              </div>
-              <div class="space-y-2">
-                ${topStudents.map((r, i) => `
-                  <div class="rounded-xl bg-slate-900/80 border border-slate-800 px-3 py-2 flex items-center justify-between text-xs">
-                    <div class="flex items-center gap-2.5 min-w-0">
-                      <span class="w-5 text-center font-black ${i < 3 ? 'text-amber-300' : 'text-slate-400'}">${i + 1}</span>
-                      ${getParticipantAvatar(r.u.id, 'w-7 h-7')}
-                      <div class="min-w-0">
-                        <p class="font-bold text-white truncate">${r.u.name}</p>
-                        <p class="text-[10px] text-slate-400">Kelas ${r.u.kelas}</p>
-                      </div>
-                    </div>
-                    <span class="font-black text-amber-300">${r.st.totalPts} PTS</span>
-                  </div>
-                `).join('')}
-              </div>
-            </div>
-          </div>
-
-          <!-- Link Download File .JSON — Update Terbaru Keseluruhan (Dashboard Umum) -->
-          <div class="glass-panel rounded-2xl p-4 space-y-3 border border-amber-400/35 bg-[#07142a]/80">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <h3 class="text-sm font-black text-amber-300 flex items-center gap-2">
-                <i class="fa-solid fa-sparkles"></i>
-                <span>Link Download File .JSON — Update Terbaru Keseluruhan</span>
-              </h3>
-              ${state.currentRole === 'admin' ? `
-                <button onclick="openGdriveJsonModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-sky-300 text-[10px] font-bold">
-                  <i class="fa-solid fa-pen mr-1"></i>Edit Link
-                </button>
-              ` : ''}
-            </div>
-            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <input id="gdrive-json-link-display" readonly value="${state.settings.gdriveJsonUrl || 'https://drive.google.com/file/d/1krS7E-CUbhkYN4zRZqoEPYQJG-0JuYKf/view?usp=sharing'}" class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950/90 border border-slate-700 text-xs font-semibold text-white truncate" />
-              <button onclick="copyGdriveJsonLink()" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black flex items-center justify-center gap-2 shrink-0 shadow-lg">
-                <i class="fa-regular fa-clipboard"></i> Copy Link
-              </button>
-            </div>
-            <p class="text-[11px] text-slate-400">Simpan link Google Drive tempat penyimpanan file .JSON terbaru untuk update manual.</p>
+            `}
           </div>
         </div>
       `;
     }
 
-    function renderAll(shouldPush = true) {
+    function renderAll(pushRemote = true) {
+      applyTheme(state.settings.theme || 'default');
       renderRoleBox();
       renderSidebarNav();
-      applyTheme(state.settings.theme);
-
-      const activeLabel = document.getElementById('active-event-label');
-      if (activeLabel) activeLabel.textContent = state.activeEvent;
-
       const meta = MENUS.find(m => m.id === activeMenu) || MENUS[0];
       const titleEl = document.getElementById('page-title');
       const subEl = document.getElementById('page-subtitle');
+      const eventEl = document.getElementById('active-event-label');
       if (titleEl) titleEl.textContent = meta.label;
       if (subEl) subEl.textContent = meta.sub;
+      if (eventEl) eventEl.textContent = state.activeEvent;
 
       const content = document.getElementById('app-content');
       if (!content) return;
       if (activeMenu === 'dashboard') content.innerHTML = renderDashboard();
-      else if (activeMenu === 'info') content.innerHTML = renderInfo();
+      else if (activeMenu === 'info') content.innerHTML = renderInfoRules();
       else if (activeMenu === 'competitions') content.innerHTML = renderCompetitions();
       else if (activeMenu === 'registration') content.innerHTML = renderRegistration();
       else if (activeMenu === 'schedule') content.innerHTML = renderSchedule();
-      else if (activeMenu === 'guess') content.innerHTML = renderGuessAndVote();
+      else if (activeMenu === 'guess') content.innerHTML = renderGuessAndVoting();
       else if (activeMenu === 'h2h') content.innerHTML = renderHeadToHead();
       else if (activeMenu === 'standings') content.innerHTML = renderStandings();
       else if (activeMenu === 'awards') content.innerHTML = renderAwards();
       else if (activeMenu === 'records') content.innerHTML = renderRecords();
       else if (activeMenu === 'docs') content.innerHTML = renderDocs();
       else if (activeMenu === 'archive') content.innerHTML = renderArchive();
-      else if (activeMenu === 'profile') content.innerHTML = renderProfile();
+      else if (activeMenu === 'profile') content.innerHTML = renderStudentProfile();
       else if (activeMenu === 'accounts') content.innerHTML = renderAccounts();
       else if (activeMenu === 'settings') content.innerHTML = renderSettings();
-      else content.innerHTML = renderDashboard();
 
-      if (shouldPush) schedulePushToSupabase();
-      syncMusicPlayerFromState(false);
+      saveLocalStateBackup();
+      if (pushRemote) schedulePushToSupabase();
     }
 
-    async function bootstrapApp() {
-      loadSavedSupabaseConfig();
-      loadLocalStateBackup();
-      loadIntroVideoMeta();
-      loadMusicMetaFromStorage();
-      renderAll(false);
-      syncMusicPlayerFromState(false);
-      openIntroOverlay(false);
+    // Boot: Muat cadangan lokal + konfigurasi Supabase lalu tarik data terbaru
+    loadLocalStateBackup();
+    loadIntroVideoMeta();
+    loadMusicMetaFromStorage();
+    loadSavedSupabaseConfig();
+    renderAll(false);
+    syncMusicPlayerFromState(false);
+    openIntroOverlay(false);
 
-      // 1. Auto-sync pertama jika URL & Anon Key Supabase sudah terpasang
-      if (initSupabaseClient()) {
-        await pullStateFromSupabase(false);
-        subscribeSupabaseRealtime();
-      }
+    if (initSupabaseClient()) {
+      subscribeSupabaseRealtime();
+      pullStateFromSupabase(false);
     }
-
-    bootstrapApp();
   </script>
 </body>
 </html>
