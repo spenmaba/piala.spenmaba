@@ -4172,6 +4172,82 @@ create policy "Allow anon read/write state" on public.spenmamba_state
       `).join('')}</div>`;
     }
 
+    
+    function renderMatchMediaPreview(m) {
+      const url = (m && m.link || '').trim();
+      if (!url) return '';
+      const info = (typeof parseGDriveMediaLink === 'function') ? parseGDriveMediaLink(url) : { isGDrive: false, imageUrl: url, previewUrl: url, openUrl: url };
+      if (!info) return '';
+      const type = ((m && m.mediaType) || 'auto').toLowerCase();
+      const isVideoByExt = /\.(mp4|webm|ogg|mov)(\?|$)/i.test(url);
+
+      let previewHtml = '';
+      if (type === 'image') {
+        previewHtml = `
+          <div class="rounded-xl overflow-hidden bg-slate-950/90 border border-slate-800">
+            <img src="${info.imageUrl}" alt="Preview ${m.title || 'Pertandingan'}" loading="lazy"
+                 onerror="this.onerror=null;this.parentElement.innerHTML='<iframe src=\'${info.previewUrl}\' class=\'w-full h-56 sm:h-64 border-0\' allow=\'autoplay\' allowfullscreen></iframe>';"
+                 class="w-full max-h-64 object-contain bg-slate-950 mx-auto" />
+          </div>
+        `;
+      } else if (type === 'video') {
+        if (info.isGDrive) {
+          previewHtml = `
+            <div class="rounded-xl overflow-hidden bg-slate-950/90 border border-slate-800">
+              <iframe src="${info.previewUrl}" class="w-full h-56 sm:h-64 border-0" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+            </div>
+          `;
+        } else if (isVideoByExt) {
+          previewHtml = `
+            <div class="rounded-xl overflow-hidden bg-slate-950/90 border border-slate-800">
+              <video src="${info.previewUrl}" controls class="w-full max-h-64 bg-black"></video>
+            </div>
+          `;
+        } else {
+          previewHtml = `
+            <div class="rounded-xl overflow-hidden bg-slate-950/90 border border-slate-800">
+              <iframe src="${info.previewUrl}" class="w-full h-56 sm:h-64 border-0" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+            </div>
+          `;
+        }
+      } else {
+        if (info.isGDrive) {
+          previewHtml = `
+            <div class="rounded-xl overflow-hidden bg-slate-950/90 border border-slate-800">
+              <iframe src="${info.previewUrl}" class="w-full h-56 sm:h-64 border-0" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+            </div>
+          `;
+        } else if (isVideoByExt) {
+          previewHtml = `
+            <div class="rounded-xl overflow-hidden bg-slate-950/90 border border-slate-800">
+              <video src="${info.previewUrl}" controls class="w-full max-h-64 bg-black"></video>
+            </div>
+          `;
+        } else {
+          previewHtml = `
+            <div class="rounded-xl overflow-hidden bg-slate-950/90 border border-slate-800">
+              <img src="${info.imageUrl}" alt="Preview ${m.title || 'Pertandingan'}" loading="lazy"
+                   onerror="this.onerror=null;this.parentElement.innerHTML='<iframe src=\'${info.previewUrl}\' class=\'w-full h-56 sm:h-64 border-0\' allow=\'autoplay\' allowfullscreen></iframe>';"
+                   class="w-full max-h-64 object-contain bg-slate-950 mx-auto" />
+            </div>
+          `;
+        }
+      }
+
+      return `
+        <div class="pt-1 space-y-2">
+          ${previewHtml}
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <a href="${info.openUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/40 text-sky-300 text-[10px] font-bold transition">
+              <i class="fa-brands fa-google-drive"></i>
+              <span>Buka Link Google Drive</span>
+              <i class="fa-solid fa-up-right-from-square text-[9px]"></i>
+            </a>
+          </div>
+        </div>
+      `;
+    }
+
     function renderSchedule() {
       const isAdmin = state.currentRole === 'admin';
       const visibleComps = getVisibleCompetitions();
@@ -4232,6 +4308,7 @@ create policy "Allow anon read/write state" on public.spenmamba_state
                     ${getParticipantAvatar(m.p2, 'w-6 h-6')}
                   </div>
                 </div>
+                ${renderMatchMediaPreview(m)}
                 ${isAdmin ? `
                   <div class="flex items-center justify-end gap-2 pt-1 border-t border-slate-800/80">
                     <button onclick="openEditMatchModal('${m.id}')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-[10px] font-bold" title="Edit Skor / Status / Link">
@@ -4289,6 +4366,24 @@ create policy "Allow anon read/write state" on public.spenmamba_state
               <option value="Selesai" ${m.status === 'Selesai' ? 'selected' : ''}>Selesai</option>
             </select>
           </label>
+          <div class="p-3 rounded-xl bg-slate-900/80 border border-sky-500/30 space-y-2 text-xs">
+            <p class="font-bold text-sky-300 flex items-center gap-1.5"><i class="fa-brands fa-google-drive"></i> Foto / Video Pertandingan (Link Google Drive)</p>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <label class="space-y-1 sm:col-span-2">
+                <span class="text-slate-400 text-[11px]">Link Google Drive</span>
+                <input id="em-media-url" value="${((m.mediaUrl || m.link || '')).replace(/"/g, '&quot;')}" placeholder="https://drive.google.com/file/d/.../view?usp=sharing" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </label>
+              <label class="space-y-1">
+                <span class="text-slate-400 text-[11px]">Tipe Preview</span>
+                <select id="em-media-type" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
+                  <option value="auto" ${(!m.mediaType || m.mediaType === 'auto') ? 'selected' : ''}>Otomatis</option>
+                  <option value="image" ${m.mediaType === 'image' ? 'selected' : ''}>Foto / Gambar</option>
+                  <option value="video" ${m.mediaType === 'video' ? 'selected' : ''}>Video</option>
+                </select>
+              </label>
+            </div>
+            <p class="text-[10px] text-slate-400">Pastikan akses file di Google Drive disetel ke <b>Siapa saja yang memiliki link (Viewer)</b>.</p>
+          </div>
           <div class="flex justify-end gap-2 pt-2">
             <button onclick="closeModal()" class="px-3 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300">Batal</button>
             <button onclick="saveEditMatch('${m.id}')" class="px-4 py-2 rounded-xl bg-emerald-600 text-xs font-bold text-white">Simpan</button>
@@ -4305,6 +4400,15 @@ create policy "Allow anon read/write state" on public.spenmamba_state
       m.s1 = Number.isFinite(s1Val) ? s1Val : 0;
       m.s2 = Number.isFinite(s2Val) ? s2Val : 0;
       m.status = document.getElementById('em-status').value;
+      const linkEl = document.getElementById('em-link');
+      const mediaTypeEl = document.getElementById('em-media-type');
+      if (linkEl) m.link = linkEl.value.trim();
+      if (mediaTypeEl) m.mediaType = mediaTypeEl.value || 'auto';
+      const mediaUrl = (document.getElementById('em-media-url')?.value || '').trim();
+      const mediaType = document.getElementById('em-media-type')?.value || 'auto';
+      m.mediaUrl = mediaUrl;
+      m.mediaType = mediaType;
+      m.link = mediaUrl;
       recalculateAllPoints(false);
       closeModal();
       showToast('Skor pertandingan diperbarui & tersinkron ke klasemen.', 'success');
@@ -5079,6 +5183,52 @@ create policy "Allow anon read/write state" on public.spenmamba_state
         previewUrl: trimmed,
         openUrl: trimmed
       };
+    }
+
+    function renderMatchMediaPreview(m) {
+      const url = (m && (m.mediaUrl || m.link) || '').trim();
+      if (!url) return '';
+      const info = parseGDriveMediaLink(url);
+      if (!info) return '';
+      const type = (m && m.mediaType || 'auto').toLowerCase();
+      const isVideoByExt = /\.(mp4|webm|ogg|mov)(\?|$)/i.test(url);
+
+      let mediaHtml = '';
+      if (type === 'image') {
+        mediaHtml = `
+          <div class="rounded-xl overflow-hidden bg-slate-950 border border-slate-800">
+            <img src="${info.imageUrl}" alt="Dokumentasi Pertandingan" loading="lazy"
+                 onerror="this.onerror=null;this.parentElement.innerHTML='<iframe src=\x27${info.previewUrl}\x27 class=\x27w-full h-52 border-0\x27 allow=\x27autoplay\x27 allowfullscreen></iframe>';"
+                 class="w-full max-h-60 object-contain bg-slate-950 mx-auto" />
+          </div>
+        `;
+      } else if (type === 'video' || info.isGDrive || isVideoByExt) {
+        if (info.isGDrive || !isVideoByExt) {
+          mediaHtml = `
+            <div class="rounded-xl overflow-hidden bg-slate-950 border border-slate-800">
+              <iframe src="${info.previewUrl}" class="w-full h-52 border-0" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+            </div>
+          `;
+        } else {
+          mediaHtml = `
+            <div class="rounded-xl overflow-hidden bg-slate-950 border border-slate-800">
+              <video src="${info.previewUrl}" controls class="w-full max-h-60 bg-black"></video>
+            </div>
+          `;
+        }
+      }
+
+      return `
+        <div class="space-y-1.5 pt-1">
+          ${mediaHtml}
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10px] text-slate-400 truncate">${info.isGDrive ? 'Lampiran Google Drive' : 'Lampiran Media'}</span>
+            <a href="${info.openUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/40 text-sky-300 text-[10px] font-bold shrink-0">
+              <i class="fa-brands fa-google-drive"></i> Buka Link <i class="fa-solid fa-up-right-from-square text-[8px]"></i>
+            </a>
+          </div>
+        </div>
+      `;
     }
 
     function renderAnnouncementMediaPreview(a) {
