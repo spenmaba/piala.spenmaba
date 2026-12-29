@@ -212,6 +212,10 @@
     let standingTab = 'siswa';
     let standingAngkatan = 'all';
     let standingCompFilter = 'all';
+    let tierTab = 'siswa'; // 'siswa' | 'kelas'
+    let tierSelected = 'ALL'; // 'ALL' | 'ROOKIE' | 'PRO' | 'ELITE' | 'LEGEND' | 'CHAMPION'
+    let tierSearch = '';
+    let tierPeriod = 'event'; // 'event' | 'alltime'
     let showPointWeightPanel = false;
     let awardsPeriod = 'event';
     let awardsAngkatan = 'all';
@@ -2404,6 +2408,7 @@
       { id: 'guess', label: 'Tebak Skor & Voting', sub: 'Khusus akun siswa: kirim tebakan skor & voting favorit', icon: 'fa-bullseye' },
       { id: 'h2h', label: 'Head to Head', sub: 'Bandingkan statistik L-W-D & 3 pertemuan terakhir antar siswa atau perkelas', icon: 'fa-bolt' },
       { id: 'standings', label: 'Klasemen & Ranking', sub: 'Klasemen lengkap perperiode/event & all time', icon: 'fa-trophy' },
+      { id: 'tier', label: 'Tier & Peringkat', sub: 'Sistem peringkat & prestasi siswa/kelas berbasis akumulasi poin', icon: 'fa-shield-halved' },
       { id: 'awards', label: 'Penghargaan & Terbaik', sub: 'Siswa, Siswi, & Kelas Terbaik (Per Event & All Time)', icon: 'fa-crown' },
       { id: 'records', label: 'Rekor & Sejarah', sub: 'Catatan kemenangan terbanyak, win streak, poin tertinggi & juara terbanyak', icon: 'fa-medal' },
       { id: 'docs', label: 'Dokumentasi & Laporan', sub: 'Laporan kegiatan, galeri foto, link Drive, hasil juara & cetak Word/PDF', icon: 'fa-file-lines' },
@@ -3693,6 +3698,10 @@ create policy "Allow anon read/write state" on public.spenmamba_state
               <label class="space-y-1"><span class="text-slate-400">Bonus Tebak Pemenang</span><input id="adm-pw-gr" type="number" value="${getPointWeights().guessResult}" class="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold" /></label>
               <label class="space-y-1"><span class="text-sky-300">Pengali Tebak Skor</span><input id="adm-pw-gm" type="number" step="0.1" min="0" value="${getPointWeights().guessWeightMultiplier}" class="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-sky-500/40 text-white font-bold" /></label>
               <label class="space-y-1"><span class="text-slate-400">Poin Voting Diterima</span><input id="adm-pw-vote" type="number" value="${getPointWeights().voteReceived}" class="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-white font-bold" /></label>
+              <label class="sm:col-span-2 lg:col-span-3 flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-sky-500/35 cursor-pointer self-end">
+                <input id="adm-pw-ginc" type="checkbox" ${getPointWeights().guessIncludeInMain ? 'checked' : ''} class="accent-sky-400 rounded w-4 h-4 shrink-0" />
+                <span class="text-xs font-bold text-sky-300">Masukkan poin Tebak Skor (termasuk bonus & pengali) ke Total Poin Klasemen Utama</span>
+              </label>
             </div>
             <div class="flex justify-end">
               <button onclick="saveAdminPointWeights()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black">
@@ -4082,7 +4091,15 @@ create policy "Allow anon read/write state" on public.spenmamba_state
       const partPts = compsCount * w.participation;
       let wins = 0, draws = 0, losses = 0;
       const activeMatchIds = new Set();
-      (state.matches || []).forEach(m => {
+      const sourceMatches = [...(state.matches || [])];
+      if (isAllTime) {
+        (state.archives || []).forEach(arc => {
+          (arc.matchesSnapshot || []).forEach(m => {
+            if (m) sourceMatches.push(m);
+          });
+        });
+      }
+      sourceMatches.forEach(m => {
         if (!m) return;
         activeMatchIds.add(m.id);
         if (m.status !== 'Selesai') return;
@@ -4469,8 +4486,13 @@ create policy "Allow anon read/write state" on public.spenmamba_state
             <div class="glass-panel rounded-2xl p-4 space-y-3">
               <h3 class="text-sm font-black text-white"><i class="fa-solid fa-bullseye text-amber-400 mr-2"></i>Tebak Skor Pertandingan</h3>
               <div class="space-y-2.5">
-                ${state.matches.map(m => `
-                  <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3 space-y-2 text-xs">
+                ${state.matches.map(m => {
+                  const mv = (state.votes || []).filter(v => v && v.matchId === m.id);
+                  const v1 = mv.filter(v => v.targetId === m.p1).length;
+                  const v2 = mv.filter(v => v.targetId === m.p2).length;
+                  const myMatchVote = isStudent && state.currentUser ? mv.find(v => v.userId === state.currentUser.id) : null;
+                  return `
+                  <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3 space-y-2.5 text-xs">
                     <p class="font-bold text-white">${m.title} — ${getParticipantLabel(m.p1)} vs ${getParticipantLabel(m.p2)}</p>
                     <div class="flex items-center gap-2">
                       <input id="gs1-${m.id}" type="number" min="0" value="0" ${!isStudent ? 'disabled' : ''} class="w-14 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-center text-white" />
@@ -4478,8 +4500,25 @@ create policy "Allow anon read/write state" on public.spenmamba_state
                       <input id="gs2-${m.id}" type="number" min="0" value="0" ${!isStudent ? 'disabled' : ''} class="w-14 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-center text-white" />
                       ${isStudent ? `<button onclick="submitGuess('${m.id}')" class="ml-auto px-3 py-1 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-bold">Kirim</button>` : ''}
                     </div>
+                    <div class="pt-2 border-t border-slate-800/80 space-y-1.5">
+                      <div class="flex items-center justify-between text-[10px]">
+                        <span class="font-bold text-rose-300"><i class="fa-solid fa-heart mr-1"></i>Vote Pertandingan (1 vote/match)</span>
+                        ${myMatchVote ? `<span class="text-emerald-300 font-bold"><i class="fa-solid fa-check mr-1"></i>Sudah Vote</span>` : ''}
+                      </div>
+                      <div class="grid grid-cols-2 gap-2">
+                        <button onclick="submitVote('${m.p1}','${m.id}')" ${!isStudent || myMatchVote ? 'disabled' : ''} class="px-2.5 py-1.5 rounded-lg border text-[11px] font-bold flex items-center justify-between gap-1 transition ${myMatchVote && myMatchVote.targetId === m.p1 ? 'bg-emerald-600/25 border-emerald-400/60 text-emerald-200' : 'bg-slate-950 border-slate-700 text-slate-200 hover:border-rose-400/60 disabled:opacity-60'}">
+                          <span class="truncate">${getParticipantLabel(m.p1)}</span>
+                          <span class="text-amber-300 shrink-0">${v1}</span>
+                        </button>
+                        <button onclick="submitVote('${m.p2}','${m.id}')" ${!isStudent || myMatchVote ? 'disabled' : ''} class="px-2.5 py-1.5 rounded-lg border text-[11px] font-bold flex items-center justify-between gap-1 transition ${myMatchVote && myMatchVote.targetId === m.p2 ? 'bg-emerald-600/25 border-emerald-400/60 text-emerald-200' : 'bg-slate-950 border-slate-700 text-slate-200 hover:border-rose-400/60 disabled:opacity-60'}">
+                          <span class="truncate">${getParticipantLabel(m.p2)}</span>
+                          <span class="text-amber-300 shrink-0">${v2}</span>
+                        </button>
+                      </div>
+                    </div>
                   </div>
-                `).join('')}
+                `;
+                }).join('')}
               </div>
             </div>
             <div class="glass-panel rounded-2xl p-4 space-y-3">
@@ -4525,10 +4564,24 @@ create policy "Allow anon read/write state" on public.spenmamba_state
       renderAll();
     }
 
-    function submitVote(targetId) {
+    function submitVote(targetId, matchId = null) {
       if (state.currentRole !== 'student' || !state.currentUser) return;
-      state.votes.push({ id: 'v-' + Date.now(), userId: state.currentUser.id, targetId });
-      showToast('Voting favorit berhasil dikirim!', 'success');
+      if (!Array.isArray(state.votes)) state.votes = [];
+      if (matchId) {
+        const alreadyVotedMatch = state.votes.some(v => v && v.userId === state.currentUser.id && v.matchId === matchId);
+        if (alreadyVotedMatch) {
+          return showToast('Anda sudah melakukan voting pada pertandingan ini (maksimal 1 vote per pertandingan).', 'error');
+        }
+        state.votes.push({ id: 'v-' + Date.now(), matchId, userId: state.currentUser.id, targetId });
+        showToast('Vote pertandingan berhasil dikirim! (1 vote per pertandingan)', 'success');
+      } else {
+        const alreadyVoted = state.votes.some(v => v && v.userId === state.currentUser.id && !v.matchId);
+        if (alreadyVoted) {
+          return showToast('Anda sudah melakukan voting favorit pada event ini (batas maksimal 1 vote per siswa).', 'error');
+        }
+        state.votes.push({ id: 'v-' + Date.now(), userId: state.currentUser.id, targetId });
+        showToast('Voting favorit berhasil dikirim!', 'success');
+      }
       renderAll();
     }
 
@@ -4969,6 +5022,7 @@ create policy "Allow anon read/write state" on public.spenmamba_state
         guessExact: readNum('adm-pw-ge', cur.guessExact),
         guessResult: readNum('adm-pw-gr', cur.guessResult),
         guessWeightMultiplier: readNum('adm-pw-gm', cur.guessWeightMultiplier),
+        guessIncludeInMain: document.getElementById('adm-pw-ginc')?.checked === true,
         voteReceived: readNum('adm-pw-vote', cur.voteReceived),
         allTimeBonus: readNum('adm-pw-at', cur.allTimeBonus)
       };
@@ -4999,6 +5053,374 @@ create policy "Allow anon read/write state" on public.spenmamba_state
       recalculateAllPoints(false);
       showToast('Bobot poin dikembalikan ke nilai default & dihitung ulang.', 'info');
       renderAll();
+    }
+
+    
+    // =========================================================================
+    // TIER & PERINGKAT PRESTASI SISWA / KELAS (STYLE MOBILE LEGENDS)
+    // =========================================================================
+    function getTierSvg(tierKey, size = 56) {
+      const s = size;
+      if (tierKey === 'ROOKIE') {
+        return `<svg width="${s}" height="${s}" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="rk-g" x1="0" y1="0" x2="80" y2="80" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#f59e0b"/><stop offset="50%" stop-color="#b45309"/><stop offset="100%" stop-color="#78350f"/>
+            </linearGradient>
+          </defs>
+          <path d="M12 22 L28 32 L24 48 L12 36 Z" fill="#92400e" stroke="#f59e0b" stroke-width="1.5"/>
+          <path d="M68 22 L52 32 L56 48 L68 36 Z" fill="#92400e" stroke="#f59e0b" stroke-width="1.5"/>
+          <path d="M40 12 L60 22 L56 50 L40 66 L24 50 L20 22 Z" fill="url(#rk-g)" stroke="#fde68a" stroke-width="2"/>
+          <path d="M40 20 L52 27 L49 46 L40 57 L31 46 L28 27 Z" fill="#451a03" stroke="#f59e0b" stroke-width="1.2"/>
+          <path d="M40 28 L44 38 L40 48 L36 38 Z" fill="#fde68a"/>
+        </svg>`;
+      }
+      if (tierKey === 'PRO') {
+        return `<svg width="${s}" height="${s}" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="pr-g" x1="0" y1="0" x2="80" y2="80" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#f8fafc"/><stop offset="50%" stop-color="#94a3b8"/><stop offset="100%" stop-color="#334155"/>
+            </linearGradient>
+          </defs>
+          <path d="M8 18 L28 28 L25 46 L10 38 Z" fill="#64748b" stroke="#e2e8f0" stroke-width="1.5"/>
+          <path d="M72 18 L52 28 L55 46 L70 38 Z" fill="#64748b" stroke="#e2e8f0" stroke-width="1.5"/>
+          <path d="M40 10 L62 21 L57 52 L40 68 L23 52 L18 21 Z" fill="url(#pr-g)" stroke="#f8fafc" stroke-width="2"/>
+          <path d="M40 19 L53 26 L50 47 L40 59 L30 47 L27 26 Z" fill="#1e293b" stroke="#cbd5e1" stroke-width="1.2"/>
+          <polygon points="40,26 43,35 52,35 45,41 47,50 40,44 33,50 35,41 28,35 37,35" fill="#e2e8f0"/>
+        </svg>`;
+      }
+      if (tierKey === 'ELITE') {
+        return `<svg width="${s}" height="${s}" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="el-g" x1="0" y1="0" x2="80" y2="80" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#fef08a"/><stop offset="50%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#92400e"/>
+            </linearGradient>
+          </defs>
+          <path d="M6 16 L26 26 L22 48 L8 38 Z" fill="#b45309" stroke="#fef08a" stroke-width="1.5"/>
+          <path d="M74 16 L54 26 L58 48 L72 38 Z" fill="#b45309" stroke="#fef08a" stroke-width="1.5"/>
+          <path d="M40 8 L64 20 L58 54 L40 70 L22 54 L16 20 Z" fill="url(#el-g)" stroke="#fef9c3" stroke-width="2"/>
+          <path d="M40 18 L54 25 L50 48 L40 60 L30 48 L26 25 Z" fill="#451a03" stroke="#fde047" stroke-width="1.5"/>
+          <path d="M32 32 L48 48 M48 32 L32 48" stroke="#fef08a" stroke-width="3.5" stroke-linecap="round"/>
+        </svg>`;
+      }
+      if (tierKey === 'LEGEND') {
+        return `<svg width="${s}" height="${s}" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="lg-g" x1="0" y1="0" x2="80" y2="80" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#f0abfc"/><stop offset="50%" stop-color="#9333ea"/><stop offset="100%" stop-color="#3b0764"/>
+            </linearGradient>
+          </defs>
+          <path d="M4 14 L26 24 L20 50 L6 40 Z" fill="#7e22ce" stroke="#f0abfc" stroke-width="1.5"/>
+          <path d="M76 14 L54 24 L60 50 L74 40 Z" fill="#7e22ce" stroke="#f0abfc" stroke-width="1.5"/>
+          <path d="M40 8 L64 20 L58 54 L40 70 L22 54 L16 20 Z" fill="url(#lg-g)" stroke="#fae8ff" stroke-width="2"/>
+          <path d="M40 18 L54 25 L50 48 L40 60 L30 48 L26 25 Z" fill="#2e1065" stroke="#e879f9" stroke-width="1.5"/>
+          <polygon points="40,24 50,38 40,54 30,38" fill="#f0abfc" stroke="#ffffff" stroke-width="1.2"/>
+        </svg>`;
+      }
+      // CHAMPION
+      return `<svg width="${s}" height="${s}" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="ch-g" x1="0" y1="0" x2="80" y2="80" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#38bdf8"/><stop offset="50%" stop-color="#2563eb"/><stop offset="100%" stop-color="#1e3a8a"/>
+          </linearGradient>
+          <linearGradient id="ch-gold" x1="0" y1="0" x2="80" y2="0" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#fef08a"/><stop offset="50%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#fef08a"/>
+          </linearGradient>
+        </defs>
+        <path d="M4 16 L26 26 L20 52 L6 42 Z" fill="#1d4ed8" stroke="#fde047" stroke-width="1.5"/>
+        <path d="M76 16 L54 26 L60 52 L74 42 Z" fill="#1d4ed8" stroke="#fde047" stroke-width="1.5"/>
+        <path d="M40 14 L64 24 L58 56 L40 72 L22 56 L16 24 Z" fill="url(#ch-g)" stroke="url(#ch-gold)" stroke-width="2.5"/>
+        <path d="M26 20 L32 10 L40 18 L48 10 L54 20 Z" fill="url(#ch-gold)" stroke="#fff" stroke-width="1"/>
+        <path d="M40 24 L52 30 L49 49 L40 60 L31 49 L28 30 Z" fill="#0f172a" stroke="#fde047" stroke-width="1.5"/>
+        <polygon points="40,30 43,38 51,38 44,43 47,51 40,46 33,51 36,43 29,38 37,38" fill="#fef08a"/>
+      </svg>`;
+    }
+
+    function getTierConfig(isKelas = false) {
+      const step = isKelas ? 50 : 25;
+      const starStep = isKelas ? 20 : 10;
+      return {
+        step,
+        starStep,
+        tiers: [
+          { key: 'ROOKIE', label: 'ROOKIE', min: 0, max: step, color: 'from-amber-900/60 to-slate-950/90', border: 'border-amber-700/60', text: 'text-amber-400', badgeCls: 'bg-amber-950/80 border-amber-700/70 text-amber-300' },
+          { key: 'PRO', label: 'PRO', min: step + 1, max: step * 2, color: 'from-slate-600/40 to-slate-950/90', border: 'border-slate-400/60', text: 'text-slate-200', badgeCls: 'bg-slate-800/90 border-slate-400/70 text-slate-200' },
+          { key: 'ELITE', label: 'ELITE', min: step * 2 + 1, max: step * 3, color: 'from-amber-700/50 to-slate-950/90', border: 'border-amber-400/60', text: 'text-amber-300', badgeCls: 'bg-amber-900/60 border-amber-400/70 text-amber-200' },
+          { key: 'LEGEND', label: 'LEGEND', min: step * 3 + 1, max: step * 4, color: 'from-purple-800/50 to-slate-950/90', border: 'border-purple-400/60', text: 'text-purple-300', badgeCls: 'bg-purple-950/80 border-purple-400/70 text-purple-200' },
+          { key: 'CHAMPION', label: 'CHAMPION', min: step * 4 + 1, max: Infinity, color: 'from-blue-800/55 to-slate-950/90', border: 'border-sky-400/70', text: 'text-sky-300', badgeCls: 'bg-blue-950/90 border-amber-400/80 text-amber-300' }
+        ]
+      };
+    }
+
+    function resolveTierInfo(pts, isKelas = false) {
+      const cfg = getTierConfig(isKelas);
+      const p = Number(pts || 0);
+      let tier = cfg.tiers[0];
+      for (const t of cfg.tiers) {
+        if (p >= t.min) tier = t;
+      }
+      let stars = 0;
+      if (tier.key === 'CHAMPION') {
+        const diff = Math.max(0, p - tier.min);
+        stars = Math.min(5, Math.floor(diff / cfg.starStep) + 1);
+      }
+      return { ...tier, stars, rangeLabel: tier.max === Infinity ? `${tier.min}+ Poin` : `${tier.min}–${tier.max} Poin` };
+    }
+
+    function getStudentJuryMedals(u) {
+      let j1 = 0, j2 = 0, j3 = 0;
+      (state.competitions || []).forEach(c => {
+        if (c.format !== 'Penilaian Langsung / Juri') return;
+        const ids = c.participants || [];
+        if (!ids.includes(u.id)) return;
+        const ranked = ids.map(uid => {
+          const sc = (c.juryScores && c.juryScores[uid]) || { j1: 0, j2: 0, j3: 0 };
+          return { uid, total: Number(sc.j1 || 0) + Number(sc.j2 || 0) + Number(sc.j3 || 0) };
+        }).sort((a, b) => b.total - a.total);
+        const pos = ranked.findIndex(r => r.uid === u.id);
+        if (pos === 0) j1++;
+        else if (pos === 1) j2++;
+        else if (pos === 2) j3++;
+      });
+      return { j1, j2, j3 };
+    }
+
+    function renderTierStarsHtml(count) {
+      if (!count || count <= 0) return '';
+      return `<span class="inline-flex items-center gap-0.5 text-amber-400 text-[10px]">${'<i class="fa-solid fa-star"></i>'.repeat(count)}</span>`;
+    }
+
+    function renderTierMenu() {
+      const isAllTime = tierPeriod === 'alltime';
+      const isKelas = tierTab === 'kelas';
+      const cfg = getTierConfig(isKelas);
+      const students = state.users.filter(u => u.role === 'student');
+
+      // Build Student Rows
+      const studentRows = students.map(u => {
+        const st = calcStudentStats(u, isAllTime);
+        const med = getStudentJuryMedals(u);
+        const tierInfo = resolveTierInfo(st.totalPts, false);
+        const bonusPlus = (st.guessBonusPts || 0) + (st.votePts || 0) + (st.bonus || 0);
+        return {
+          id: u.id,
+          name: u.name,
+          kelas: u.kelas || '-',
+          angkatan: u.angkatan || '-',
+          gender: u.gender || 'L',
+          photo: u.photo || '',
+          wins: st.wins,
+          j1: med.j1,
+          j2: med.j2,
+          j3: med.j3,
+          bonusPlus,
+          totalPts: st.totalPts,
+          tierInfo
+        };
+      }).sort((a, b) => b.totalPts - a.totalPts || b.wins - a.wins);
+
+      // Build Class Rows
+      const classMap = {};
+      students.forEach(u => {
+        const k = u.kelas || '-';
+        const st = calcStudentStats(u, isAllTime);
+        const med = getStudentJuryMedals(u);
+        if (!classMap[k]) {
+          classMap[k] = { kelas: k, angkatan: u.angkatan || '-', wins: 0, j1: 0, j2: 0, j3: 0, bonusPlus: 0, totalPts: 0 };
+        }
+        classMap[k].wins += st.wins;
+        classMap[k].j1 += med.j1;
+        classMap[k].j2 += med.j2;
+        classMap[k].j3 += med.j3;
+        classMap[k].bonusPlus += (st.guessBonusPts || 0) + (st.votePts || 0) + (st.bonus || 0);
+        classMap[k].totalPts += st.totalPts;
+      });
+      const classRows = Object.values(classMap).map(c => ({
+        ...c,
+        name: `Kelas ${c.kelas}`,
+        tierInfo: resolveTierInfo(c.totalPts, true)
+      })).sort((a, b) => b.totalPts - a.totalPts || b.wins - a.wins);
+
+      const allRows = isKelas ? classRows : studentRows;
+
+      // Count per tier
+      const tierCounts = {};
+      cfg.tiers.forEach(t => { tierCounts[t.key] = 0; });
+      allRows.forEach(r => { tierCounts[r.tierInfo.key] = (tierCounts[r.tierInfo.key] || 0) + 1; });
+
+      // Filter by selected tier & search query
+      const q = (tierSearch || '').trim().toLowerCase();
+      const filteredRows = allRows.filter(r => {
+        if (tierSelected !== 'ALL' && r.tierInfo.key !== tierSelected) return false;
+        if (q) {
+          const hay = `${r.name} ${r.kelas} ${r.angkatan}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const champMin = cfg.tiers[4].min;
+      const ss = cfg.starStep;
+      const legendItems = [
+        { star: 1, range: `${champMin}–${champMin + ss - 1} Poin`, note: '' },
+        { star: 2, range: `${champMin + ss}–${champMin + ss * 2 - 1} Poin`, note: '' },
+        { star: 3, range: `${champMin + ss * 2}–${champMin + ss * 3 - 1} Poin`, note: '' },
+        { star: 4, range: `${champMin + ss * 3}–${champMin + ss * 4 - 1} Poin`, note: '' },
+        { star: 5, range: `${champMin + ss * 4}+ Poin`, note: 'Peringkat Tertinggi' }
+      ];
+
+      const rankBadge = (idx) => {
+        if (idx === 0) return `<span class="w-7 h-7 rounded-full bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center justify-center shadow-lg shadow-amber-500/30">1</span>`;
+        if (idx === 1) return `<span class="w-7 h-7 rounded-full bg-slate-200 text-slate-950 font-black text-xs inline-flex items-center justify-center shadow-md">2</span>`;
+        if (idx === 2) return `<span class="w-7 h-7 rounded-full bg-orange-500 text-white font-black text-xs inline-flex items-center justify-center shadow-md">3</span>`;
+        return `<span class="w-7 h-7 rounded-full bg-slate-900 border border-slate-700 text-slate-300 font-bold text-xs inline-flex items-center justify-center">${idx + 1}</span>`;
+      };
+
+      return `
+        <div class="space-y-5">
+          <!-- Header Title & Champion Star Legend -->
+          <div class="glass-panel rounded-2xl p-4 sm:p-5 border border-sky-500/25 bg-gradient-to-r from-[#071834]/95 via-[#06152c]/95 to-[#051a2e]/95 space-y-4">
+            <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+              <div class="space-y-1">
+                <h3 class="text-lg sm:text-xl font-black text-white tracking-tight uppercase">
+                  TIER &amp; PERINGKAT PRESTASI ${isKelas ? 'KELAS' : 'SISWA'} (SPENMABA)
+                </h3>
+                <p class="text-xs text-slate-400">
+                  Sistem Peringkat Berdasarkan Akumulasi Poin Kemenangan • Interval ${cfg.step} Poin
+                </p>
+              </div>
+              <!-- Star Legend -->
+              <div class="flex flex-wrap items-center gap-2 bg-slate-950/70 border border-slate-700/70 rounded-2xl p-2.5">
+                ${legendItems.map(it => `
+                  <div class="px-2.5 py-1.5 rounded-xl bg-slate-900/90 border border-slate-700/70 flex items-center gap-1.5 text-[10px]">
+                    <span class="text-amber-400 font-black">★${it.star}</span>
+                    <div class="leading-tight">
+                      <p class="font-bold text-slate-200">${it.range}</p>
+                      ${it.note ? `<p class="text-[9px] text-amber-300 font-semibold">${it.note}</p>` : ''}
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <!-- Search Bar + Period Toggle + Summary -->
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[220px]">
+                <div class="relative flex-1 max-w-xs">
+                  <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                  <input value="${tierSearch.replace(/"/g, '&quot;')}" oninput="tierSearch=this.value;renderAll(false)" placeholder="${isKelas ? 'Cari nama kelas...' : 'Cari nama siswa...'}" class="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 text-xs text-white focus:outline-none focus:border-amber-400" />
+                </div>
+                <button onclick="tierPeriod='event';renderAll(false)" class="px-3 py-1.5 rounded-xl text-[11px] font-bold ${!isAllTime ? 'bg-brand-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-700'}">Event Aktif</button>
+                <button onclick="tierPeriod='alltime';renderAll(false)" class="px-3 py-1.5 rounded-xl text-[11px] font-bold ${isAllTime ? 'bg-amber-500 text-slate-950 font-black' : 'bg-slate-900 text-slate-300 border border-slate-700'}">All Time</button>
+              </div>
+              <p class="text-[11px] text-slate-300 font-semibold">
+                Total Peserta: <b class="text-amber-300">${students.length} Siswa</b> (${classRows.length} Kelas) | Klasemen bersifat penyemangat kompetisi
+              </p>
+            </div>
+          </div>
+
+          <!-- 5 Tier Cards Grid -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            ${cfg.tiers.map(t => {
+              const isSelected = tierSelected === t.key;
+              const rangeText = t.max === Infinity ? `${t.min}+ Poin` : `${t.min}–${t.max} Poin`;
+              return `
+                <button onclick="tierSelected=(tierSelected==='${t.key}'?'ALL':'${t.key}');renderAll(false)" class="relative rounded-2xl p-4 bg-gradient-to-b ${t.color} border-2 transition text-center flex flex-col items-center justify-between gap-2 shadow-xl ${isSelected ? 'border-amber-400 ring-2 ring-amber-400/40 scale-[1.02]' : `${t.border} hover:border-amber-300/70`}">
+                  ${isSelected ? `<span class="absolute top-2.5 right-2.5 w-5 h-5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black flex items-center justify-center"><i class="fa-solid fa-check"></i></span>` : ''}
+                  <div class="mt-1 drop-shadow-lg">${getTierSvg(t.key, 64)}</div>
+                  <div>
+                    <p class="text-sm font-black tracking-wider ${t.text} uppercase">${t.label}</p>
+                    <p class="text-[11px] text-slate-300 font-semibold mt-0.5">${rangeText}</p>
+                  </div>
+                  <div class="w-full pt-2 border-t border-white/10 text-[11px] font-bold text-slate-200 flex items-center justify-center gap-1.5">
+                    <i class="fa-solid ${isKelas ? 'fa-school' : 'fa-users'} text-[10px] text-slate-400"></i>
+                    <span>${tierCounts[t.key] || 0} ${isKelas ? 'Kelas' : 'Siswa'}</span>
+                  </div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+
+          <!-- Table Panel -->
+          <div class="glass-panel rounded-2xl overflow-hidden border border-slate-700/80 shadow-2xl">
+            <div class="px-4 py-3.5 bg-[#071834]/95 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <h4 class="text-xs sm:text-sm font-black text-white uppercase tracking-wide">
+                  DAFTAR PERINGKAT TIER: ${isKelas ? 'KELAS ' : ''}<span class="text-amber-300">${tierSelected === 'ALL' ? 'SEMUA TIER' : tierSelected}</span>
+                </h4>
+                ${tierSelected !== 'ALL' ? `<button onclick="tierSelected='ALL';renderAll(false)" class="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-sky-300">Tampilkan Semua</button>` : ''}
+              </div>
+              <div class="flex items-center gap-2">
+                <button onclick="tierTab='siswa';tierSelected='ALL';renderAll(false)" class="px-3.5 py-1.5 rounded-xl text-[11px] font-black border transition ${!isKelas ? 'bg-amber-500/20 border-amber-400 text-amber-300' : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'}">
+                  <i class="fa-solid fa-user-graduate mr-1"></i>SISWA &amp; SISWI
+                </button>
+                <button onclick="tierTab='kelas';tierSelected='ALL';renderAll(false)" class="px-3.5 py-1.5 rounded-xl text-[11px] font-black border transition ${isKelas ? 'bg-amber-500/20 border-amber-400 text-amber-300' : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'}">
+                  <i class="fa-solid fa-school mr-1"></i>KELAS
+                </button>
+              </div>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left min-w-[820px]">
+                <thead class="bg-slate-950/80 text-slate-300 uppercase text-[10px] tracking-wider border-b border-slate-800">
+                  <tr>
+                    <th class="p-3 text-center w-16">Rank</th>
+                    <th class="p-3">${isKelas ? 'Kelas' : 'Siswa'}</th>
+                    ${!isKelas ? '<th class="p-3 text-center">Kelas</th>' : ''}
+                    <th class="p-3 text-center">Angkatan</th>
+                    ${!isKelas ? '<th class="p-3 text-center">JK</th>' : ''}
+                    <th class="p-3 text-center">Menang</th>
+                    <th class="p-3 text-center">Juara 1</th>
+                    <th class="p-3 text-center">Juara 2</th>
+                    <th class="p-3 text-center">Juara 3</th>
+                    <th class="p-3 text-center">Poin+</th>
+                    <th class="p-3 text-right">Total Poin</th>
+                    <th class="p-3 text-center">Tier Badge</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800/80">
+                  ${filteredRows.length === 0 ? `
+                    <tr><td colspan="${isKelas ? 10 : 12}" class="p-8 text-center text-slate-400">Tidak ada data ${isKelas ? 'kelas' : 'siswa'} pada tier / pencarian ini.</td></tr>
+                  ` : filteredRows.map((r, i) => `
+                    <tr class="hover:bg-slate-900/55 transition">
+                      <td class="p-3 text-center">${rankBadge(i)}</td>
+                      <td class="p-3">
+                        <div class="flex items-center gap-2.5">
+                          ${isKelas
+                            ? (getClassLogoUrl(r.kelas)
+                                ? `<img src="${getClassLogoUrl(r.kelas)}" alt="${r.name}" class="w-8 h-8 rounded-full object-cover border border-amber-400/60 shrink-0" />`
+                                : `<span class="w-8 h-8 rounded-full bg-slate-800 border border-amber-400/50 flex items-center justify-center text-[10px] font-black text-amber-300 shrink-0">${r.kelas}</span>`)
+                            : getParticipantAvatar(r.id, 'w-8 h-8')}
+                          <div class="min-w-0">
+                            <p class="font-bold text-white truncate">${r.name}</p>
+                            ${!isKelas ? `<p class="text-[10px] text-slate-400">${r.kelas}</p>` : ''}
+                          </div>
+                        </div>
+                      </td>
+                      ${!isKelas ? `<td class="p-3 text-center text-slate-200 font-semibold">${r.kelas}</td>` : ''}
+                      <td class="p-3 text-center text-slate-300">${r.angkatan}</td>
+                      ${!isKelas ? `<td class="p-3 text-center"><span class="px-2 py-0.5 rounded font-bold text-[10px] ${r.gender === 'P' ? 'bg-pink-500/20 text-pink-300' : 'bg-sky-500/20 text-sky-300'}">${r.gender}</span></td>` : ''}
+                      <td class="p-3 text-center font-bold text-white">${r.wins}x</td>
+                      <td class="p-3 text-center font-bold text-amber-300">${r.j1}x</td>
+                      <td class="p-3 text-center font-bold text-slate-200">${r.j2}x</td>
+                      <td class="p-3 text-center font-bold text-orange-300">${r.j3}x</td>
+                      <td class="p-3 text-center font-bold text-emerald-300">+${r.bonusPlus}</td>
+                      <td class="p-3 text-right font-black text-amber-300 text-sm">${Number(r.totalPts).toLocaleString('id-ID')} pts</td>
+                      <td class="p-3 text-center">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-black uppercase ${r.tierInfo.badgeCls}">
+                          ${getTierSvg(r.tierInfo.key, 18)}
+                          <span>${r.tierInfo.label}</span>
+                          ${renderTierStarsHtml(r.tierInfo.stars)}
+                        </span>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
     }
 
     function renderAwards() {
@@ -5694,6 +6116,7 @@ create policy "Allow anon read/write state" on public.spenmamba_state
       else if (activeMenu === 'guess') content.innerHTML = renderGuessAndVote();
       else if (activeMenu === 'h2h') content.innerHTML = renderHeadToHead();
       else if (activeMenu === 'standings') content.innerHTML = renderStandings();
+      else if (activeMenu === 'tier') content.innerHTML = renderTierMenu();
       else if (activeMenu === 'awards') content.innerHTML = renderAwards();
       else if (activeMenu === 'records') content.innerHTML = renderRecords();
       else if (activeMenu === 'docs') content.innerHTML = renderDocs();
