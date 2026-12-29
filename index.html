@@ -212,10 +212,6 @@
     let standingTab = 'siswa';
     let standingAngkatan = 'all';
     let standingCompFilter = 'all';
-    let tierTab = 'siswa'; // 'siswa' | 'kelas'
-    let tierSelected = 'ALL'; // 'ALL' | 'ROOKIE' | 'PRO' | 'ELITE' | 'LEGEND' | 'CHAMPION'
-    let tierSearch = '';
-    let tierPeriod = 'event'; // 'event' | 'alltime'
     let showPointWeightPanel = false;
     let awardsPeriod = 'event';
     let awardsAngkatan = 'all';
@@ -2408,7 +2404,7 @@
       { id: 'guess', label: 'Tebak Skor & Voting', sub: 'Khusus akun siswa: kirim tebakan skor & voting favorit', icon: 'fa-bullseye' },
       { id: 'h2h', label: 'Head to Head', sub: 'Bandingkan statistik L-W-D & 3 pertemuan terakhir antar siswa atau perkelas', icon: 'fa-bolt' },
       { id: 'standings', label: 'Klasemen & Ranking', sub: 'Klasemen lengkap perperiode/event & all time', icon: 'fa-trophy' },
-      { id: 'tier', label: 'Tier & Peringkat', sub: 'Sistem peringkat & prestasi siswa/kelas berbasis akumulasi poin', icon: 'fa-shield-halved' },
+      { id: 'tier', label: 'Tier & Peringkat', sub: 'Tier Rookie, Pro, Elite, Legend, Champion & bintang prestasi', icon: 'fa-shield-halved' },
       { id: 'awards', label: 'Penghargaan & Terbaik', sub: 'Siswa, Siswi, & Kelas Terbaik (Per Event & All Time)', icon: 'fa-crown' },
       { id: 'records', label: 'Rekor & Sejarah', sub: 'Catatan kemenangan terbanyak, win streak, poin tertinggi & juara terbanyak', icon: 'fa-medal' },
       { id: 'docs', label: 'Dokumentasi & Laporan', sub: 'Laporan kegiatan, galeri foto, link Drive, hasil juara & cetak Word/PDF', icon: 'fa-file-lines' },
@@ -5055,374 +5051,6 @@ create policy "Allow anon read/write state" on public.spenmamba_state
       renderAll();
     }
 
-    
-    // =========================================================================
-    // TIER & PERINGKAT PRESTASI SISWA / KELAS (STYLE MOBILE LEGENDS)
-    // =========================================================================
-    function getTierSvg(tierKey, size = 56) {
-      const s = size;
-      if (tierKey === 'ROOKIE') {
-        return `<svg width="${s}" height="${s}" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <linearGradient id="rk-g" x1="0" y1="0" x2="80" y2="80" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="#f59e0b"/><stop offset="50%" stop-color="#b45309"/><stop offset="100%" stop-color="#78350f"/>
-            </linearGradient>
-          </defs>
-          <path d="M12 22 L28 32 L24 48 L12 36 Z" fill="#92400e" stroke="#f59e0b" stroke-width="1.5"/>
-          <path d="M68 22 L52 32 L56 48 L68 36 Z" fill="#92400e" stroke="#f59e0b" stroke-width="1.5"/>
-          <path d="M40 12 L60 22 L56 50 L40 66 L24 50 L20 22 Z" fill="url(#rk-g)" stroke="#fde68a" stroke-width="2"/>
-          <path d="M40 20 L52 27 L49 46 L40 57 L31 46 L28 27 Z" fill="#451a03" stroke="#f59e0b" stroke-width="1.2"/>
-          <path d="M40 28 L44 38 L40 48 L36 38 Z" fill="#fde68a"/>
-        </svg>`;
-      }
-      if (tierKey === 'PRO') {
-        return `<svg width="${s}" height="${s}" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <linearGradient id="pr-g" x1="0" y1="0" x2="80" y2="80" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="#f8fafc"/><stop offset="50%" stop-color="#94a3b8"/><stop offset="100%" stop-color="#334155"/>
-            </linearGradient>
-          </defs>
-          <path d="M8 18 L28 28 L25 46 L10 38 Z" fill="#64748b" stroke="#e2e8f0" stroke-width="1.5"/>
-          <path d="M72 18 L52 28 L55 46 L70 38 Z" fill="#64748b" stroke="#e2e8f0" stroke-width="1.5"/>
-          <path d="M40 10 L62 21 L57 52 L40 68 L23 52 L18 21 Z" fill="url(#pr-g)" stroke="#f8fafc" stroke-width="2"/>
-          <path d="M40 19 L53 26 L50 47 L40 59 L30 47 L27 26 Z" fill="#1e293b" stroke="#cbd5e1" stroke-width="1.2"/>
-          <polygon points="40,26 43,35 52,35 45,41 47,50 40,44 33,50 35,41 28,35 37,35" fill="#e2e8f0"/>
-        </svg>`;
-      }
-      if (tierKey === 'ELITE') {
-        return `<svg width="${s}" height="${s}" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <linearGradient id="el-g" x1="0" y1="0" x2="80" y2="80" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="#fef08a"/><stop offset="50%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#92400e"/>
-            </linearGradient>
-          </defs>
-          <path d="M6 16 L26 26 L22 48 L8 38 Z" fill="#b45309" stroke="#fef08a" stroke-width="1.5"/>
-          <path d="M74 16 L54 26 L58 48 L72 38 Z" fill="#b45309" stroke="#fef08a" stroke-width="1.5"/>
-          <path d="M40 8 L64 20 L58 54 L40 70 L22 54 L16 20 Z" fill="url(#el-g)" stroke="#fef9c3" stroke-width="2"/>
-          <path d="M40 18 L54 25 L50 48 L40 60 L30 48 L26 25 Z" fill="#451a03" stroke="#fde047" stroke-width="1.5"/>
-          <path d="M32 32 L48 48 M48 32 L32 48" stroke="#fef08a" stroke-width="3.5" stroke-linecap="round"/>
-        </svg>`;
-      }
-      if (tierKey === 'LEGEND') {
-        return `<svg width="${s}" height="${s}" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <linearGradient id="lg-g" x1="0" y1="0" x2="80" y2="80" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="#f0abfc"/><stop offset="50%" stop-color="#9333ea"/><stop offset="100%" stop-color="#3b0764"/>
-            </linearGradient>
-          </defs>
-          <path d="M4 14 L26 24 L20 50 L6 40 Z" fill="#7e22ce" stroke="#f0abfc" stroke-width="1.5"/>
-          <path d="M76 14 L54 24 L60 50 L74 40 Z" fill="#7e22ce" stroke="#f0abfc" stroke-width="1.5"/>
-          <path d="M40 8 L64 20 L58 54 L40 70 L22 54 L16 20 Z" fill="url(#lg-g)" stroke="#fae8ff" stroke-width="2"/>
-          <path d="M40 18 L54 25 L50 48 L40 60 L30 48 L26 25 Z" fill="#2e1065" stroke="#e879f9" stroke-width="1.5"/>
-          <polygon points="40,24 50,38 40,54 30,38" fill="#f0abfc" stroke="#ffffff" stroke-width="1.2"/>
-        </svg>`;
-      }
-      // CHAMPION
-      return `<svg width="${s}" height="${s}" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <linearGradient id="ch-g" x1="0" y1="0" x2="80" y2="80" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#38bdf8"/><stop offset="50%" stop-color="#2563eb"/><stop offset="100%" stop-color="#1e3a8a"/>
-          </linearGradient>
-          <linearGradient id="ch-gold" x1="0" y1="0" x2="80" y2="0" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#fef08a"/><stop offset="50%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#fef08a"/>
-          </linearGradient>
-        </defs>
-        <path d="M4 16 L26 26 L20 52 L6 42 Z" fill="#1d4ed8" stroke="#fde047" stroke-width="1.5"/>
-        <path d="M76 16 L54 26 L60 52 L74 42 Z" fill="#1d4ed8" stroke="#fde047" stroke-width="1.5"/>
-        <path d="M40 14 L64 24 L58 56 L40 72 L22 56 L16 24 Z" fill="url(#ch-g)" stroke="url(#ch-gold)" stroke-width="2.5"/>
-        <path d="M26 20 L32 10 L40 18 L48 10 L54 20 Z" fill="url(#ch-gold)" stroke="#fff" stroke-width="1"/>
-        <path d="M40 24 L52 30 L49 49 L40 60 L31 49 L28 30 Z" fill="#0f172a" stroke="#fde047" stroke-width="1.5"/>
-        <polygon points="40,30 43,38 51,38 44,43 47,51 40,46 33,51 36,43 29,38 37,38" fill="#fef08a"/>
-      </svg>`;
-    }
-
-    function getTierConfig(isKelas = false) {
-      const step = isKelas ? 50 : 25;
-      const starStep = isKelas ? 20 : 10;
-      return {
-        step,
-        starStep,
-        tiers: [
-          { key: 'ROOKIE', label: 'ROOKIE', min: 0, max: step, color: 'from-amber-900/60 to-slate-950/90', border: 'border-amber-700/60', text: 'text-amber-400', badgeCls: 'bg-amber-950/80 border-amber-700/70 text-amber-300' },
-          { key: 'PRO', label: 'PRO', min: step + 1, max: step * 2, color: 'from-slate-600/40 to-slate-950/90', border: 'border-slate-400/60', text: 'text-slate-200', badgeCls: 'bg-slate-800/90 border-slate-400/70 text-slate-200' },
-          { key: 'ELITE', label: 'ELITE', min: step * 2 + 1, max: step * 3, color: 'from-amber-700/50 to-slate-950/90', border: 'border-amber-400/60', text: 'text-amber-300', badgeCls: 'bg-amber-900/60 border-amber-400/70 text-amber-200' },
-          { key: 'LEGEND', label: 'LEGEND', min: step * 3 + 1, max: step * 4, color: 'from-purple-800/50 to-slate-950/90', border: 'border-purple-400/60', text: 'text-purple-300', badgeCls: 'bg-purple-950/80 border-purple-400/70 text-purple-200' },
-          { key: 'CHAMPION', label: 'CHAMPION', min: step * 4 + 1, max: Infinity, color: 'from-blue-800/55 to-slate-950/90', border: 'border-sky-400/70', text: 'text-sky-300', badgeCls: 'bg-blue-950/90 border-amber-400/80 text-amber-300' }
-        ]
-      };
-    }
-
-    function resolveTierInfo(pts, isKelas = false) {
-      const cfg = getTierConfig(isKelas);
-      const p = Number(pts || 0);
-      let tier = cfg.tiers[0];
-      for (const t of cfg.tiers) {
-        if (p >= t.min) tier = t;
-      }
-      let stars = 0;
-      if (tier.key === 'CHAMPION') {
-        const diff = Math.max(0, p - tier.min);
-        stars = Math.min(5, Math.floor(diff / cfg.starStep) + 1);
-      }
-      return { ...tier, stars, rangeLabel: tier.max === Infinity ? `${tier.min}+ Poin` : `${tier.min}–${tier.max} Poin` };
-    }
-
-    function getStudentJuryMedals(u) {
-      let j1 = 0, j2 = 0, j3 = 0;
-      (state.competitions || []).forEach(c => {
-        if (c.format !== 'Penilaian Langsung / Juri') return;
-        const ids = c.participants || [];
-        if (!ids.includes(u.id)) return;
-        const ranked = ids.map(uid => {
-          const sc = (c.juryScores && c.juryScores[uid]) || { j1: 0, j2: 0, j3: 0 };
-          return { uid, total: Number(sc.j1 || 0) + Number(sc.j2 || 0) + Number(sc.j3 || 0) };
-        }).sort((a, b) => b.total - a.total);
-        const pos = ranked.findIndex(r => r.uid === u.id);
-        if (pos === 0) j1++;
-        else if (pos === 1) j2++;
-        else if (pos === 2) j3++;
-      });
-      return { j1, j2, j3 };
-    }
-
-    function renderTierStarsHtml(count) {
-      if (!count || count <= 0) return '';
-      return `<span class="inline-flex items-center gap-0.5 text-amber-400 text-[10px]">${'<i class="fa-solid fa-star"></i>'.repeat(count)}</span>`;
-    }
-
-    function renderTierMenu() {
-      const isAllTime = tierPeriod === 'alltime';
-      const isKelas = tierTab === 'kelas';
-      const cfg = getTierConfig(isKelas);
-      const students = state.users.filter(u => u.role === 'student');
-
-      // Build Student Rows
-      const studentRows = students.map(u => {
-        const st = calcStudentStats(u, isAllTime);
-        const med = getStudentJuryMedals(u);
-        const tierInfo = resolveTierInfo(st.totalPts, false);
-        const bonusPlus = (st.guessBonusPts || 0) + (st.votePts || 0) + (st.bonus || 0);
-        return {
-          id: u.id,
-          name: u.name,
-          kelas: u.kelas || '-',
-          angkatan: u.angkatan || '-',
-          gender: u.gender || 'L',
-          photo: u.photo || '',
-          wins: st.wins,
-          j1: med.j1,
-          j2: med.j2,
-          j3: med.j3,
-          bonusPlus,
-          totalPts: st.totalPts,
-          tierInfo
-        };
-      }).sort((a, b) => b.totalPts - a.totalPts || b.wins - a.wins);
-
-      // Build Class Rows
-      const classMap = {};
-      students.forEach(u => {
-        const k = u.kelas || '-';
-        const st = calcStudentStats(u, isAllTime);
-        const med = getStudentJuryMedals(u);
-        if (!classMap[k]) {
-          classMap[k] = { kelas: k, angkatan: u.angkatan || '-', wins: 0, j1: 0, j2: 0, j3: 0, bonusPlus: 0, totalPts: 0 };
-        }
-        classMap[k].wins += st.wins;
-        classMap[k].j1 += med.j1;
-        classMap[k].j2 += med.j2;
-        classMap[k].j3 += med.j3;
-        classMap[k].bonusPlus += (st.guessBonusPts || 0) + (st.votePts || 0) + (st.bonus || 0);
-        classMap[k].totalPts += st.totalPts;
-      });
-      const classRows = Object.values(classMap).map(c => ({
-        ...c,
-        name: `Kelas ${c.kelas}`,
-        tierInfo: resolveTierInfo(c.totalPts, true)
-      })).sort((a, b) => b.totalPts - a.totalPts || b.wins - a.wins);
-
-      const allRows = isKelas ? classRows : studentRows;
-
-      // Count per tier
-      const tierCounts = {};
-      cfg.tiers.forEach(t => { tierCounts[t.key] = 0; });
-      allRows.forEach(r => { tierCounts[r.tierInfo.key] = (tierCounts[r.tierInfo.key] || 0) + 1; });
-
-      // Filter by selected tier & search query
-      const q = (tierSearch || '').trim().toLowerCase();
-      const filteredRows = allRows.filter(r => {
-        if (tierSelected !== 'ALL' && r.tierInfo.key !== tierSelected) return false;
-        if (q) {
-          const hay = `${r.name} ${r.kelas} ${r.angkatan}`.toLowerCase();
-          if (!hay.includes(q)) return false;
-        }
-        return true;
-      });
-
-      const champMin = cfg.tiers[4].min;
-      const ss = cfg.starStep;
-      const legendItems = [
-        { star: 1, range: `${champMin}–${champMin + ss - 1} Poin`, note: '' },
-        { star: 2, range: `${champMin + ss}–${champMin + ss * 2 - 1} Poin`, note: '' },
-        { star: 3, range: `${champMin + ss * 2}–${champMin + ss * 3 - 1} Poin`, note: '' },
-        { star: 4, range: `${champMin + ss * 3}–${champMin + ss * 4 - 1} Poin`, note: '' },
-        { star: 5, range: `${champMin + ss * 4}+ Poin`, note: 'Peringkat Tertinggi' }
-      ];
-
-      const rankBadge = (idx) => {
-        if (idx === 0) return `<span class="w-7 h-7 rounded-full bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center justify-center shadow-lg shadow-amber-500/30">1</span>`;
-        if (idx === 1) return `<span class="w-7 h-7 rounded-full bg-slate-200 text-slate-950 font-black text-xs inline-flex items-center justify-center shadow-md">2</span>`;
-        if (idx === 2) return `<span class="w-7 h-7 rounded-full bg-orange-500 text-white font-black text-xs inline-flex items-center justify-center shadow-md">3</span>`;
-        return `<span class="w-7 h-7 rounded-full bg-slate-900 border border-slate-700 text-slate-300 font-bold text-xs inline-flex items-center justify-center">${idx + 1}</span>`;
-      };
-
-      return `
-        <div class="space-y-5">
-          <!-- Header Title & Champion Star Legend -->
-          <div class="glass-panel rounded-2xl p-4 sm:p-5 border border-sky-500/25 bg-gradient-to-r from-[#071834]/95 via-[#06152c]/95 to-[#051a2e]/95 space-y-4">
-            <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-              <div class="space-y-1">
-                <h3 class="text-lg sm:text-xl font-black text-white tracking-tight uppercase">
-                  TIER &amp; PERINGKAT PRESTASI ${isKelas ? 'KELAS' : 'SISWA'} (SPENMABA)
-                </h3>
-                <p class="text-xs text-slate-400">
-                  Sistem Peringkat Berdasarkan Akumulasi Poin Kemenangan • Interval ${cfg.step} Poin
-                </p>
-              </div>
-              <!-- Star Legend -->
-              <div class="flex flex-wrap items-center gap-2 bg-slate-950/70 border border-slate-700/70 rounded-2xl p-2.5">
-                ${legendItems.map(it => `
-                  <div class="px-2.5 py-1.5 rounded-xl bg-slate-900/90 border border-slate-700/70 flex items-center gap-1.5 text-[10px]">
-                    <span class="text-amber-400 font-black">★${it.star}</span>
-                    <div class="leading-tight">
-                      <p class="font-bold text-slate-200">${it.range}</p>
-                      ${it.note ? `<p class="text-[9px] text-amber-300 font-semibold">${it.note}</p>` : ''}
-                    </div>
-                  </div>
-                `).join('')}
-              </div>
-            </div>
-
-            <!-- Search Bar + Period Toggle + Summary -->
-            <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[220px]">
-                <div class="relative flex-1 max-w-xs">
-                  <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-                  <input value="${tierSearch.replace(/"/g, '&quot;')}" oninput="tierSearch=this.value;renderAll(false)" placeholder="${isKelas ? 'Cari nama kelas...' : 'Cari nama siswa...'}" class="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700 text-xs text-white focus:outline-none focus:border-amber-400" />
-                </div>
-                <button onclick="tierPeriod='event';renderAll(false)" class="px-3 py-1.5 rounded-xl text-[11px] font-bold ${!isAllTime ? 'bg-brand-600 text-white' : 'bg-slate-900 text-slate-300 border border-slate-700'}">Event Aktif</button>
-                <button onclick="tierPeriod='alltime';renderAll(false)" class="px-3 py-1.5 rounded-xl text-[11px] font-bold ${isAllTime ? 'bg-amber-500 text-slate-950 font-black' : 'bg-slate-900 text-slate-300 border border-slate-700'}">All Time</button>
-              </div>
-              <p class="text-[11px] text-slate-300 font-semibold">
-                Total Peserta: <b class="text-amber-300">${students.length} Siswa</b> (${classRows.length} Kelas) | Klasemen bersifat penyemangat kompetisi
-              </p>
-            </div>
-          </div>
-
-          <!-- 5 Tier Cards Grid -->
-          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-            ${cfg.tiers.map(t => {
-              const isSelected = tierSelected === t.key;
-              const rangeText = t.max === Infinity ? `${t.min}+ Poin` : `${t.min}–${t.max} Poin`;
-              return `
-                <button onclick="tierSelected=(tierSelected==='${t.key}'?'ALL':'${t.key}');renderAll(false)" class="relative rounded-2xl p-4 bg-gradient-to-b ${t.color} border-2 transition text-center flex flex-col items-center justify-between gap-2 shadow-xl ${isSelected ? 'border-amber-400 ring-2 ring-amber-400/40 scale-[1.02]' : `${t.border} hover:border-amber-300/70`}">
-                  ${isSelected ? `<span class="absolute top-2.5 right-2.5 w-5 h-5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black flex items-center justify-center"><i class="fa-solid fa-check"></i></span>` : ''}
-                  <div class="mt-1 drop-shadow-lg">${getTierSvg(t.key, 64)}</div>
-                  <div>
-                    <p class="text-sm font-black tracking-wider ${t.text} uppercase">${t.label}</p>
-                    <p class="text-[11px] text-slate-300 font-semibold mt-0.5">${rangeText}</p>
-                  </div>
-                  <div class="w-full pt-2 border-t border-white/10 text-[11px] font-bold text-slate-200 flex items-center justify-center gap-1.5">
-                    <i class="fa-solid ${isKelas ? 'fa-school' : 'fa-users'} text-[10px] text-slate-400"></i>
-                    <span>${tierCounts[t.key] || 0} ${isKelas ? 'Kelas' : 'Siswa'}</span>
-                  </div>
-                </button>
-              `;
-            }).join('')}
-          </div>
-
-          <!-- Table Panel -->
-          <div class="glass-panel rounded-2xl overflow-hidden border border-slate-700/80 shadow-2xl">
-            <div class="px-4 py-3.5 bg-[#071834]/95 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
-              <div class="flex flex-wrap items-center gap-2">
-                <h4 class="text-xs sm:text-sm font-black text-white uppercase tracking-wide">
-                  DAFTAR PERINGKAT TIER: ${isKelas ? 'KELAS ' : ''}<span class="text-amber-300">${tierSelected === 'ALL' ? 'SEMUA TIER' : tierSelected}</span>
-                </h4>
-                ${tierSelected !== 'ALL' ? `<button onclick="tierSelected='ALL';renderAll(false)" class="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-sky-300">Tampilkan Semua</button>` : ''}
-              </div>
-              <div class="flex items-center gap-2">
-                <button onclick="tierTab='siswa';tierSelected='ALL';renderAll(false)" class="px-3.5 py-1.5 rounded-xl text-[11px] font-black border transition ${!isKelas ? 'bg-amber-500/20 border-amber-400 text-amber-300' : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'}">
-                  <i class="fa-solid fa-user-graduate mr-1"></i>SISWA &amp; SISWI
-                </button>
-                <button onclick="tierTab='kelas';tierSelected='ALL';renderAll(false)" class="px-3.5 py-1.5 rounded-xl text-[11px] font-black border transition ${isKelas ? 'bg-amber-500/20 border-amber-400 text-amber-300' : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'}">
-                  <i class="fa-solid fa-school mr-1"></i>KELAS
-                </button>
-              </div>
-            </div>
-
-            <div class="overflow-x-auto">
-              <table class="w-full text-xs text-left min-w-[820px]">
-                <thead class="bg-slate-950/80 text-slate-300 uppercase text-[10px] tracking-wider border-b border-slate-800">
-                  <tr>
-                    <th class="p-3 text-center w-16">Rank</th>
-                    <th class="p-3">${isKelas ? 'Kelas' : 'Siswa'}</th>
-                    ${!isKelas ? '<th class="p-3 text-center">Kelas</th>' : ''}
-                    <th class="p-3 text-center">Angkatan</th>
-                    ${!isKelas ? '<th class="p-3 text-center">JK</th>' : ''}
-                    <th class="p-3 text-center">Menang</th>
-                    <th class="p-3 text-center">Juara 1</th>
-                    <th class="p-3 text-center">Juara 2</th>
-                    <th class="p-3 text-center">Juara 3</th>
-                    <th class="p-3 text-center">Poin+</th>
-                    <th class="p-3 text-right">Total Poin</th>
-                    <th class="p-3 text-center">Tier Badge</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-800/80">
-                  ${filteredRows.length === 0 ? `
-                    <tr><td colspan="${isKelas ? 10 : 12}" class="p-8 text-center text-slate-400">Tidak ada data ${isKelas ? 'kelas' : 'siswa'} pada tier / pencarian ini.</td></tr>
-                  ` : filteredRows.map((r, i) => `
-                    <tr class="hover:bg-slate-900/55 transition">
-                      <td class="p-3 text-center">${rankBadge(i)}</td>
-                      <td class="p-3">
-                        <div class="flex items-center gap-2.5">
-                          ${isKelas
-                            ? (getClassLogoUrl(r.kelas)
-                                ? `<img src="${getClassLogoUrl(r.kelas)}" alt="${r.name}" class="w-8 h-8 rounded-full object-cover border border-amber-400/60 shrink-0" />`
-                                : `<span class="w-8 h-8 rounded-full bg-slate-800 border border-amber-400/50 flex items-center justify-center text-[10px] font-black text-amber-300 shrink-0">${r.kelas}</span>`)
-                            : getParticipantAvatar(r.id, 'w-8 h-8')}
-                          <div class="min-w-0">
-                            <p class="font-bold text-white truncate">${r.name}</p>
-                            ${!isKelas ? `<p class="text-[10px] text-slate-400">${r.kelas}</p>` : ''}
-                          </div>
-                        </div>
-                      </td>
-                      ${!isKelas ? `<td class="p-3 text-center text-slate-200 font-semibold">${r.kelas}</td>` : ''}
-                      <td class="p-3 text-center text-slate-300">${r.angkatan}</td>
-                      ${!isKelas ? `<td class="p-3 text-center"><span class="px-2 py-0.5 rounded font-bold text-[10px] ${r.gender === 'P' ? 'bg-pink-500/20 text-pink-300' : 'bg-sky-500/20 text-sky-300'}">${r.gender}</span></td>` : ''}
-                      <td class="p-3 text-center font-bold text-white">${r.wins}x</td>
-                      <td class="p-3 text-center font-bold text-amber-300">${r.j1}x</td>
-                      <td class="p-3 text-center font-bold text-slate-200">${r.j2}x</td>
-                      <td class="p-3 text-center font-bold text-orange-300">${r.j3}x</td>
-                      <td class="p-3 text-center font-bold text-emerald-300">+${r.bonusPlus}</td>
-                      <td class="p-3 text-right font-black text-amber-300 text-sm">${Number(r.totalPts).toLocaleString('id-ID')} pts</td>
-                      <td class="p-3 text-center">
-                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-black uppercase ${r.tierInfo.badgeCls}">
-                          ${getTierSvg(r.tierInfo.key, 18)}
-                          <span>${r.tierInfo.label}</span>
-                          ${renderTierStarsHtml(r.tierInfo.stars)}
-                        </span>
-                      </td>
-                    </tr>
-                  `).join('')}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
     function renderAwards() {
       const isAllTime = awardsPeriod === 'alltime';
       const students = state.users.filter(u => u.role === 'student' && (awardsAngkatan === 'all' || String(u.angkatan) === String(awardsAngkatan)));
@@ -6092,6 +5720,456 @@ create policy "Allow anon read/write state" on public.spenmamba_state
       `;
     }
 
+
+    // =========================================================================
+    // MENU TIER & PERINGKAT PRESTASI (ROOKIE, PRO, ELITE, LEGEND, CHAMPION)
+    // =========================================================================
+    let tierViewTab = 'siswa';       // 'siswa' | 'kelas'
+    let tierSelectedKey = 'all';     // 'all' | 'rookie' | 'pro' | 'elite' | 'legend' | 'champion'
+    let tierSearchQuery = '';
+    let tierAngkatanFilter = 'all';
+
+    const TIER_LEVELS = [
+      {
+        key: 'rookie',
+        label: 'ROOKIE',
+        minPts: 0,
+        maxPts: 25,
+        rangeText: '0–25 Poin',
+        classRangeText: '0–50 Poin',
+        accent: '#d97706',
+        borderClass: 'border-amber-700/60 hover:border-amber-500/80',
+        activeClass: 'border-amber-400 ring-2 ring-amber-400/50 bg-gradient-to-b from-amber-900/35 to-slate-950/95',
+        bgClass: 'bg-gradient-to-b from-amber-950/35 to-slate-950/90',
+        badgeClass: 'bg-amber-900/40 text-amber-300 border-amber-600/50',
+        starsColor: '#f59e0b'
+      },
+      {
+        key: 'pro',
+        label: 'PRO',
+        minPts: 26,
+        maxPts: 50,
+        rangeText: '26–50 Poin',
+        classRangeText: '51–100 Poin',
+        accent: '#cbd5e1',
+        borderClass: 'border-slate-500/60 hover:border-slate-300/80',
+        activeClass: 'border-slate-300 ring-2 ring-slate-300/50 bg-gradient-to-b from-slate-700/35 to-slate-950/95',
+        bgClass: 'bg-gradient-to-b from-slate-800/40 to-slate-950/90',
+        badgeClass: 'bg-slate-700/40 text-slate-200 border-slate-400/50',
+        starsColor: '#e2e8f0'
+      },
+      {
+        key: 'elite',
+        label: 'ELITE',
+        minPts: 51,
+        maxPts: 75,
+        rangeText: '51–75 Poin',
+        classRangeText: '101–150 Poin',
+        accent: '#eab308',
+        borderClass: 'border-yellow-600/60 hover:border-yellow-400/80',
+        activeClass: 'border-yellow-400 ring-2 ring-yellow-400/50 bg-gradient-to-b from-yellow-900/35 to-slate-950/95',
+        bgClass: 'bg-gradient-to-b from-yellow-950/35 to-slate-950/90',
+        badgeClass: 'bg-yellow-900/40 text-yellow-300 border-yellow-500/50',
+        starsColor: '#facc15'
+      },
+      {
+        key: 'legend',
+        label: 'LEGEND',
+        minPts: 76,
+        maxPts: 100,
+        rangeText: '76–100 Poin',
+        classRangeText: '151–200 Poin',
+        accent: '#c084fc',
+        borderClass: 'border-purple-500/60 hover:border-purple-400/80',
+        activeClass: 'border-purple-400 ring-2 ring-purple-400/50 bg-gradient-to-b from-purple-900/40 to-slate-950/95',
+        bgClass: 'bg-gradient-to-b from-purple-950/35 to-slate-950/90',
+        badgeClass: 'bg-purple-900/40 text-purple-300 border-purple-400/50',
+        starsColor: '#d8b4fe'
+      },
+      {
+        key: 'champion',
+        label: 'CHAMPION',
+        minPts: 101,
+        maxPts: Infinity,
+        rangeText: '101+ Poin',
+        classRangeText: '201+ Poin',
+        accent: '#38bdf8',
+        borderClass: 'border-amber-400/70 hover:border-amber-300',
+        activeClass: 'border-amber-300 ring-2 ring-amber-300/60 bg-gradient-to-b from-sky-900/45 via-indigo-950/50 to-slate-950/95',
+        bgClass: 'bg-gradient-to-b from-sky-950/45 via-slate-900/80 to-slate-950/95',
+        badgeClass: 'bg-gradient-to-r from-sky-900/70 to-amber-900/50 text-amber-300 border-amber-400/70',
+        starsColor: '#fde047'
+      }
+    ];
+
+    function getTierLogoSvg(key, size = 76) {
+      if (key === 'rookie') {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" class="drop-shadow-[0_4px_12px_rgba(217,119,6,0.45)]">
+          <defs>
+            <linearGradient id="rk-b" x1="20" y1="20" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#f59e0b"/><stop offset="50%" stop-color="#b45309"/><stop offset="100%" stop-color="#451a03"/>
+            </linearGradient>
+            <linearGradient id="rk-w" x1="0" y1="0" x2="120" y2="60" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#fcd34d"/><stop offset="100%" stop-color="#92400e"/>
+            </linearGradient>
+          </defs>
+          <path d="M12 40L42 54L34 72L10 52L12 40Z" fill="url(#rk-w)" stroke="#fef3c7" stroke-width="1.2"/>
+          <path d="M108 40L78 54L86 72L110 52L108 40Z" fill="url(#rk-w)" stroke="#fef3c7" stroke-width="1.2"/>
+          <path d="M22 60L44 68L40 82L18 70L22 60Z" fill="url(#rk-b)" stroke="#fde68a" stroke-width="1"/>
+          <path d="M98 60L76 68L80 82L102 70L98 60Z" fill="url(#rk-b)" stroke="#fde68a" stroke-width="1"/>
+          <path d="M60 22L84 34L80 74L60 98L40 74L36 34L60 22Z" fill="url(#rk-b)" stroke="#fcd34d" stroke-width="3"/>
+          <path d="M60 32L74 40L71 68L60 84L49 68L46 40L60 32Z" fill="#78350f" stroke="#fbbf24" stroke-width="1.5"/>
+          <path d="M60 44L66 56L60 68L54 56L60 44Z" fill="#fef08a"/>
+        </svg>`;
+      }
+      if (key === 'pro') {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" class="drop-shadow-[0_4px_12px_rgba(148,163,184,0.45)]">
+          <defs>
+            <linearGradient id="pr-s" x1="20" y1="15" x2="100" y2="105" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#f8fafc"/><stop offset="50%" stop-color="#94a3b8"/><stop offset="100%" stop-color="#334155"/>
+            </linearGradient>
+          </defs>
+          <path d="M8 34L44 50L36 68L6 48L8 34Z" fill="url(#pr-s)" stroke="#ffffff" stroke-width="1.2"/>
+          <path d="M112 34L76 50L84 68L114 48L112 34Z" fill="url(#pr-s)" stroke="#ffffff" stroke-width="1.2"/>
+          <path d="M18 56L42 66L38 82L14 68L18 56Z" fill="#64748b" stroke="#e2e8f0" stroke-width="1"/>
+          <path d="M102 56L78 66L82 82L106 68L102 56Z" fill="#64748b" stroke="#e2e8f0" stroke-width="1"/>
+          <path d="M60 18L88 32L82 76L60 100L38 76L32 32L60 18Z" fill="url(#pr-s)" stroke="#f8fafc" stroke-width="3"/>
+          <path d="M60 30L76 40L72 68L60 84L48 68L44 40L60 30Z" fill="#1e293b" stroke="#cbd5e1" stroke-width="1.8"/>
+          <path d="M52 46H68V62L60 72L52 62V46Z" fill="#94a3b8" stroke="#f8fafc" stroke-width="1.2"/>
+          <rect x="58" y="42" width="4" height="18" rx="1" fill="#f8fafc"/>
+        </svg>`;
+      }
+      if (key === 'elite') {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" class="drop-shadow-[0_4px_14px_rgba(234,179,8,0.55)]">
+          <defs>
+            <linearGradient id="el-g" x1="20" y1="15" x2="100" y2="105" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#fef08a"/><stop offset="50%" stop-color="#eab308"/><stop offset="100%" stop-color="#a16207"/>
+            </linearGradient>
+          </defs>
+          <path d="M6 28L46 48L36 68L4 44L6 28Z" fill="url(#el-g)" stroke="#fef9c3" stroke-width="1.2"/>
+          <path d="M114 28L74 48L84 68L116 44L114 28Z" fill="url(#el-g)" stroke="#fef9c3" stroke-width="1.2"/>
+          <path d="M16 52L44 64L38 82L12 68L16 52Z" fill="#ca8a04" stroke="#fef08a" stroke-width="1"/>
+          <path d="M104 52L76 64L82 82L108 68L104 52Z" fill="#ca8a04" stroke="#fef08a" stroke-width="1"/>
+          <path d="M60 16L90 32L84 78L60 102L36 78L30 32L60 16Z" fill="url(#el-g)" stroke="#fef9c3" stroke-width="3"/>
+          <path d="M60 28L78 40L73 70L60 88L47 70L42 40L60 28Z" fill="#713f12" stroke="#fde047" stroke-width="1.8"/>
+          <path d="M46 44L60 58L74 44M46 70L60 56L74 70" stroke="#fef08a" stroke-width="4" stroke-linecap="round"/>
+          <circle cx="60" cy="57" r="6" fill="#facc15" stroke="#fff" stroke-width="1.2"/>
+        </svg>`;
+      }
+      if (key === 'legend') {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" class="drop-shadow-[0_4px_16px_rgba(192,132,252,0.65)]">
+          <defs>
+            <linearGradient id="lg-p" x1="15" y1="15" x2="105" y2="105" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#f5d0fe"/><stop offset="45%" stop-color="#a855f7"/><stop offset="100%" stop-color="#581c87"/>
+            </linearGradient>
+            <linearGradient id="lg-g" x1="30" y1="20" x2="90" y2="90" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#fef08a"/><stop offset="100%" stop-color="#c084fc"/>
+            </linearGradient>
+          </defs>
+          <path d="M4 22L44 46L34 68L2 40L4 22Z" fill="url(#lg-p)" stroke="#f5d0fe" stroke-width="1.3"/>
+          <path d="M116 22L76 46L86 68L118 40L116 22Z" fill="url(#lg-p)" stroke="#f5d0fe" stroke-width="1.3"/>
+          <path d="M12 48L44 62L36 82L8 66L12 48Z" fill="#7e22ce" stroke="#e9d5ff" stroke-width="1.1"/>
+          <path d="M108 48L76 62L84 82L112 66L108 48Z" fill="#7e22ce" stroke="#e9d5ff" stroke-width="1.1"/>
+          <path d="M60 12L94 32L86 78L60 104L34 78L26 32L60 12Z" fill="url(#lg-p)" stroke="#fde047" stroke-width="3"/>
+          <path d="M60 28L80 48L60 88L40 48L60 28Z" fill="url(#lg-g)" stroke="#ffffff" stroke-width="1.8"/>
+          <path d="M60 38L70 52L60 72L50 52L60 38Z" fill="#6b21a8"/>
+        </svg>`;
+      }
+      // champion
+      return `<svg width="${size}" height="${size}" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" class="drop-shadow-[0_4px_18px_rgba(56,189,248,0.65)]">
+        <defs>
+          <linearGradient id="ch-b" x1="10" y1="20" x2="110" y2="100" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#38bdf8"/><stop offset="50%" stop-color="#2563eb"/><stop offset="100%" stop-color="#1e1b4b"/>
+          </linearGradient>
+          <linearGradient id="ch-g" x1="20" y1="10" x2="100" y2="105" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#fef08a"/><stop offset="50%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#b45309"/>
+          </linearGradient>
+        </defs>
+        <path d="M4 30L42 48L32 70L2 48L4 30Z" fill="url(#ch-b)" stroke="#7dd3fc" stroke-width="1.4"/>
+        <path d="M116 30L78 48L88 70L118 48L116 30Z" fill="url(#ch-b)" stroke="#7dd3fc" stroke-width="1.4"/>
+        <path d="M12 56L42 66L34 86L8 72L12 56Z" fill="url(#ch-g)" stroke="#fef08a" stroke-width="1.2"/>
+        <path d="M108 56L78 66L86 86L112 72L108 56Z" fill="url(#ch-g)" stroke="#fef08a" stroke-width="1.2"/>
+        <path d="M60 20L92 36L86 82L60 106L34 82L28 36L60 20Z" fill="url(#ch-g)" stroke="#fef9c3" stroke-width="3"/>
+        <path d="M60 30L80 42L75 74L60 92L45 74L40 42L60 30Z" fill="url(#ch-b)" stroke="#fde047" stroke-width="1.8"/>
+        <path d="M42 62L48 44L60 54L72 44L78 62H42Z" fill="#fde047" stroke="#ffffff" stroke-width="1.2"/>
+        <circle cx="60" cy="6" r="3" fill="#fde047"/>
+        <circle cx="44" cy="12" r="2.8" fill="#fde047"/>
+        <circle cx="76" cy="12" r="2.8" fill="#fde047"/>
+        <circle cx="30" cy="21" r="2.4" fill="#fde047"/>
+        <circle cx="90" cy="21" r="2.4" fill="#fde047"/>
+      </svg>`;
+    }
+
+    function getTierForPoints(pts, isClass = false) {
+      const p = Number(pts) || 0;
+      const step = isClass ? 50 : 25;
+      const idx = Math.min(4, Math.max(0, Math.floor((p <= 0 ? 0 : p - 1) / step)));
+      const level = TIER_LEVELS[idx];
+      let stars = 0;
+      if (idx === 4) {
+        const over = p - (step * 4);
+        stars = Math.min(5, Math.max(1, Math.ceil(over / (isClass ? 20 : 10))));
+      }
+      return { ...level, stars, step };
+    }
+
+    function renderTierBadgeHtml(pts, isClass = false) {
+      const t = getTierForPoints(pts, isClass);
+      const starsHtml = t.stars > 0
+        ? `<span class="ml-1 tracking-tight text-amber-300">${'★'.repeat(t.stars)}</span>`
+        : '';
+      return `
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-black uppercase ${t.badgeClass}">
+          ${getTierLogoSvg(t.key, 18)}
+          <span>${t.label}${starsHtml}</span>
+        </span>
+      `;
+    }
+
+    function renderTier() {
+      const students = state.users.filter(u => u.role === 'student' && (tierAngkatanFilter === 'all' || String(u.angkatan) === String(tierAngkatanFilter)));
+      const angkatanList = [...new Set(state.users.filter(u => u.role === 'student' && u.angkatan && u.angkatan !== '-').map(u => String(u.angkatan)))].sort();
+
+      // Hitung data Siswa & Siswi
+      const studentRows = students.map(u => {
+        const st = calcStudentStats(u, true);
+        const tier = getTierForPoints(st.totalPts, false);
+        let j1 = 0, j2 = 0, j3 = 0;
+        (state.competitions || []).forEach(c => {
+          if (c.format === 'Penilaian Langsung / Juri') {
+            const ids = c.participants || [];
+            if (!ids.includes(u.id)) return;
+            const ranked = ids.map(uid => {
+              const sc = (c.juryScores && c.juryScores[uid]) || { j1: 0, j2: 0, j3: 0 };
+              return { uid, total: Number(sc.j1 || 0) + Number(sc.j2 || 0) + Number(sc.j3 || 0) };
+            }).sort((a, b) => b.total - a.total);
+            const pos = ranked.findIndex(r => r.uid === u.id);
+            if (pos === 0) j1++;
+            else if (pos === 1) j2++;
+            else if (pos === 2) j3++;
+          }
+        });
+        return {
+          u, st, tier, j1, j2, j3,
+          bonusPts: (st.guessBonusPts || 0) + (st.votePts || 0) + (st.bonus || 0)
+        };
+      }).sort((a, b) => b.st.totalPts - a.st.totalPts || b.st.wins - a.st.wins);
+
+      // Hitung data Kelas
+      const classMap = {};
+      students.forEach(u => {
+        const st = calcStudentStats(u, true);
+        if (!classMap[u.kelas]) {
+          classMap[u.kelas] = { kelas: u.kelas, angkatan: u.angkatan || '-', anggota: 0, wins: 0, j1: 0, j2: 0, j3: 0, bonusPts: 0, totalPts: 0 };
+        }
+        classMap[u.kelas].anggota++;
+        classMap[u.kelas].wins += st.wins;
+        classMap[u.kelas].bonusPts += (st.guessBonusPts || 0) + (st.votePts || 0) + (st.bonus || 0);
+        classMap[u.kelas].totalPts += st.totalPts;
+      });
+      const classRows = Object.values(classMap).map(c => ({
+        ...c,
+        tier: getTierForPoints(c.totalPts, true)
+      })).sort((a, b) => b.totalPts - a.totalPts || b.wins - a.wins);
+
+      const isClassTab = tierViewTab === 'kelas';
+      const baseRows = isClassTab ? classRows : studentRows;
+
+      // Hitung jumlah per tier
+      const tierCounts = {};
+      TIER_LEVELS.forEach(t => { tierCounts[t.key] = 0; });
+      baseRows.forEach(r => { tierCounts[r.tier.key] = (tierCounts[r.tier.key] || 0) + 1; });
+
+      // Filter berdasarkan tier yang dipilih & pencarian
+      const q = (tierSearchQuery || '').trim().toLowerCase();
+      const filteredRows = baseRows.filter(r => {
+        const matchTier = tierSelectedKey === 'all' || r.tier.key === tierSelectedKey;
+        const matchQuery = !q || (isClassTab
+          ? (`kelas ${r.kelas}`.toLowerCase().includes(q) || String(r.angkatan).toLowerCase().includes(q))
+          : (r.u.name.toLowerCase().includes(q) || String(r.u.kelas).toLowerCase().includes(q)));
+        return matchTier && matchQuery;
+      });
+
+      const activeTierObj = TIER_LEVELS.find(t => t.key === tierSelectedKey);
+      const listTitle = isClassTab
+        ? `DAFTAR PERINGKAT TIER: KELAS${activeTierObj ? ` (${activeTierObj.label})` : ''}`
+        : `DAFTAR PERINGKAT TIER:${activeTierObj ? ` ${activeTierObj.label}` : ' SEMUA TIER'}`;
+
+      return `
+        <div class="space-y-5">
+          <!-- Header & Info Bintang Champion -->
+          <div class="glass-panel rounded-2xl p-4 sm:p-5 border border-amber-400/25 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+            <div class="space-y-1">
+              <h3 class="text-base sm:text-lg font-black text-white tracking-tight">TIER & PERINGKAT PRESTASI SISWA (SPENMABA)</h3>
+              <p class="text-[11px] text-slate-400">Sistem Peringkat Berdasarkan Akumulasi Poin Kemenangan • Total Peserta: <b class="text-emerald-300">${students.length} Siswa</b></p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              ${[1, 2, 3, 4, 5].map(stNum => {
+                const start = isClassTab ? (201 + (stNum - 1) * 20) : (101 + (stNum - 1) * 10);
+                const end = isClassTab ? (start + 19) : (start + 9);
+                const rangeLabel = stNum === 5 ? `${start}+ Poin` : `${start}–${end} Poin`;
+                return `
+                  <div class="px-2.5 py-1.5 rounded-xl bg-slate-900/90 border ${stNum === 5 ? 'border-amber-400/60 bg-amber-500/10' : 'border-slate-700/80'} text-[10px]">
+                    <p class="font-black ${stNum === 5 ? 'text-amber-300' : 'text-sky-300'}">★${stNum} (Bintang ${stNum})</p>
+                    <p class="text-slate-400 font-semibold">${rangeLabel}</p>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- Pencarian & Filter Angkatan -->
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[220px]">
+              <div class="relative flex-1 max-w-xs">
+                <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                <input value="${tierSearchQuery.replace(/"/g, '&quot;')}" oninput="tierSearchQuery=this.value;renderAll(false)" placeholder="${isClassTab ? 'Cari nama kelas...' : 'Cari nama siswa...'}" class="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-900/90 border border-slate-700 text-xs text-white focus:outline-none focus:border-amber-400" />
+              </div>
+              <select onchange="tierAngkatanFilter=this.value;renderAll(false)" class="px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-700 text-xs font-bold text-white">
+                <option value="all" ${tierAngkatanFilter === 'all' ? 'selected' : ''}>Semua Angkatan</option>
+                ${angkatanList.map(a => `<option value="${a}" ${tierAngkatanFilter === a ? 'selected' : ''}>Angkatan ${a}</option>`).join('')}
+              </select>
+              ${tierSelectedKey !== 'all' ? `
+                <button onclick="tierSelectedKey='all';renderAll(false)" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[11px] font-bold text-amber-300">
+                  <i class="fa-solid fa-rotate-left mr-1"></i>Tampilkan Semua Tier
+                </button>
+              ` : ''}
+            </div>
+            <p class="text-[11px] text-slate-400">Klasemen bersifat penyemangat kompetisi • Klik kartu tier untuk filter</p>
+          </div>
+
+          <!-- 5 Kartu Tier (Rookie, Pro, Elite, Legend, Champion) -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            ${TIER_LEVELS.map(t => {
+              const isSelected = tierSelectedKey === t.key;
+              const cnt = tierCounts[t.key] || 0;
+              return `
+                <button onclick="tierSelectedKey='${isSelected ? 'all' : t.key}';renderAll(false)" class="relative rounded-2xl p-4 border text-center transition-all duration-200 flex flex-col items-center justify-between gap-2 ${isSelected ? t.activeClass : `${t.bgClass} ${t.borderClass}`}">
+                  ${isSelected ? `<span class="absolute top-2.5 right-2.5 w-5 h-5 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-[10px] font-black shadow"><i class="fa-solid fa-check"></i></span>` : ''}
+                  <div class="my-1">${getTierLogoSvg(t.key, 78)}</div>
+                  <div>
+                    <p class="text-sm font-black tracking-wide text-white">${t.label}</p>
+                    <p class="text-[11px] text-slate-300 font-semibold">${isClassTab ? t.classRangeText : t.rangeText}</p>
+                  </div>
+                  <div class="w-full pt-2 border-t border-white/10 text-[11px] font-bold text-slate-300 flex items-center justify-center gap-1.5">
+                    <i class="fa-solid ${isClassTab ? 'fa-school' : 'fa-users'} text-[10px] text-amber-300"></i>
+                    <span>${cnt} ${isClassTab ? 'Kelas' : 'Siswa'}</span>
+                  </div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+
+          <!-- Tabel Daftar Peringkat Tier -->
+          <div class="glass-panel rounded-2xl overflow-hidden border border-slate-700/80">
+            <div class="px-4 py-3 bg-slate-900/90 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <h4 class="text-xs sm:text-sm font-black text-amber-300 uppercase tracking-wide">${listTitle}</h4>
+              <div class="flex items-center gap-2">
+                <button onclick="tierViewTab='siswa';renderAll(false)" class="px-3 py-1.5 rounded-xl text-[11px] font-black border transition ${!isClassTab ? 'bg-amber-500/20 border-amber-400/70 text-amber-300' : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-white'}">
+                  <i class="fa-solid fa-user-group mr-1"></i>SISWA & SISWI
+                </button>
+                <button onclick="tierViewTab='kelas';renderAll(false)" class="px-3 py-1.5 rounded-xl text-[11px] font-black border transition ${isClassTab ? 'bg-amber-500/20 border-amber-400/70 text-amber-300' : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-white'}">
+                  <i class="fa-solid fa-school mr-1"></i>KELAS
+                </button>
+              </div>
+            </div>
+
+            <div class="overflow-x-auto">
+              ${!isClassTab ? `
+                <table class="w-full text-xs text-left min-w-[780px]">
+                  <thead class="bg-slate-950/90 text-slate-400 uppercase text-[10px]">
+                    <tr>
+                      <th class="p-3 text-center">Rank</th>
+                      <th class="p-3">Siswa</th>
+                      <th class="p-3 text-center">Kelas</th>
+                      <th class="p-3 text-center">Angkatan</th>
+                      <th class="p-3 text-center">JK</th>
+                      <th class="p-3 text-center">Menang</th>
+                      <th class="p-3 text-center">Juara 1</th>
+                      <th class="p-3 text-center">Juara 2</th>
+                      <th class="p-3 text-center">Juara 3</th>
+                      <th class="p-3 text-center">Poin+</th>
+                      <th class="p-3 text-right">Total Poin</th>
+                      <th class="p-3 text-right">Tier Badge</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-800/80">
+                    ${filteredRows.length === 0 ? `<tr><td colspan="12" class="p-6 text-center text-slate-400">Tidak ada siswa pada tier / pencarian ini.</td></tr>` : filteredRows.map((r, i) => `
+                      <tr class="hover:bg-slate-900/50 transition">
+                        <td class="p-3 text-center">
+                          <span class="inline-flex w-7 h-7 rounded-full items-center justify-center font-black text-[11px] ${i === 0 ? 'bg-amber-400 text-slate-950' : i === 1 ? 'bg-slate-300 text-slate-950' : i === 2 ? 'bg-amber-700 text-white' : 'bg-slate-800 text-slate-300'}">${i + 1}</span>
+                        </td>
+                        <td class="p-3">
+                          <div class="flex items-center gap-2.5">
+                            ${getParticipantAvatar(r.u.id, 'w-8 h-8')}
+                            <div>
+                              <p class="font-bold text-white">${r.u.name}</p>
+                              <p class="text-[10px] text-slate-400">${r.u.kelas}</p>
+                            </div>
+                          </div>
+                        </td>
+                        <td class="p-3 text-center font-semibold text-sky-300">${r.u.kelas}</td>
+                        <td class="p-3 text-center text-slate-300">${r.u.angkatan || '-'}</td>
+                        <td class="p-3 text-center">
+                          <span class="px-2 py-0.5 rounded font-bold text-[10px] ${(r.u.gender || 'L') === 'P' ? 'bg-pink-500/20 text-pink-300' : 'bg-sky-500/20 text-sky-300'}">${r.u.gender || 'L'}</span>
+                        </td>
+                        <td class="p-3 text-center font-bold text-emerald-300">${r.st.wins}x</td>
+                        <td class="p-3 text-center text-amber-300 font-semibold">${r.j1}x</td>
+                        <td class="p-3 text-center text-slate-200">${r.j2}x</td>
+                        <td class="p-3 text-center text-orange-300">${r.j3}x</td>
+                        <td class="p-3 text-center text-sky-300 font-bold">+${r.bonusPts}</td>
+                        <td class="p-3 text-right font-black text-amber-300">${r.st.totalPts} pts</td>
+                        <td class="p-3 text-right">${renderTierBadgeHtml(r.st.totalPts, false)}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              ` : `
+                <table class="w-full text-xs text-left min-w-[720px]">
+                  <thead class="bg-slate-950/90 text-slate-400 uppercase text-[10px]">
+                    <tr>
+                      <th class="p-3 text-center">Rank</th>
+                      <th class="p-3">Kelas</th>
+                      <th class="p-3 text-center">Angkatan</th>
+                      <th class="p-3 text-center">Anggota</th>
+                      <th class="p-3 text-center">Menang</th>
+                      <th class="p-3 text-center">Poin+</th>
+                      <th class="p-3 text-right">Total Poin</th>
+                      <th class="p-3 text-right">Tier Badge</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-800/80">
+                    ${filteredRows.length === 0 ? `<tr><td colspan="8" class="p-6 text-center text-slate-400">Tidak ada kelas pada tier / pencarian ini.</td></tr>` : filteredRows.map((r, i) => {
+                      const clsLogo = getClassLogoUrl(r.kelas);
+                      return `
+                        <tr class="hover:bg-slate-900/50 transition">
+                          <td class="p-3 text-center">
+                            <span class="inline-flex w-7 h-7 rounded-full items-center justify-center font-black text-[11px] ${i === 0 ? 'bg-amber-400 text-slate-950' : i === 1 ? 'bg-slate-300 text-slate-950' : i === 2 ? 'bg-amber-700 text-white' : 'bg-slate-800 text-slate-300'}">${i + 1}</span>
+                          </td>
+                          <td class="p-3 font-bold text-white">
+                            <div class="flex items-center gap-2.5">
+                              ${clsLogo ? `<img src="${clsLogo}" alt="Kelas ${r.kelas}" class="w-8 h-8 rounded-full object-cover border border-amber-400/60 shrink-0" />` : `<span class="w-8 h-8 rounded-full bg-slate-800 border border-amber-400/40 flex items-center justify-center text-[10px] font-black text-amber-300 shrink-0">${r.kelas}</span>`}
+                              <span>Kelas ${r.kelas}</span>
+                            </div>
+                          </td>
+                          <td class="p-3 text-center text-slate-300">${r.angkatan}</td>
+                          <td class="p-3 text-center text-slate-300">${r.anggota} siswa</td>
+                          <td class="p-3 text-center font-bold text-emerald-300">${r.wins}x</td>
+                          <td class="p-3 text-center text-sky-300 font-bold">+${r.bonusPts}</td>
+                          <td class="p-3 text-right font-black text-amber-300">${r.totalPts} pts</td>
+                          <td class="p-3 text-right">${renderTierBadgeHtml(r.totalPts, true)}</td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              `}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     function renderAll(shouldPush = true) {
       renderRoleBox();
       renderSidebarNav();
@@ -6116,7 +6194,7 @@ create policy "Allow anon read/write state" on public.spenmamba_state
       else if (activeMenu === 'guess') content.innerHTML = renderGuessAndVote();
       else if (activeMenu === 'h2h') content.innerHTML = renderHeadToHead();
       else if (activeMenu === 'standings') content.innerHTML = renderStandings();
-      else if (activeMenu === 'tier') content.innerHTML = renderTierMenu();
+      else if (activeMenu === 'tier') content.innerHTML = renderTier();
       else if (activeMenu === 'awards') content.innerHTML = renderAwards();
       else if (activeMenu === 'records') content.innerHTML = renderRecords();
       else if (activeMenu === 'docs') content.innerHTML = renderDocs();
