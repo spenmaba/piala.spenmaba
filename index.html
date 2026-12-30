@@ -245,6 +245,7 @@
         introPressText: 'PRESS ANY KEY TO SKIP'
       },
       classLogos: {},
+      tierLogos: {},
       currentUser: null,
       currentRole: 'guest',
       users: [
@@ -483,6 +484,14 @@
           const v = payload.classLogos[k];
           if (typeof v === 'string' && v.startsWith('data:') && v.length > MAX_INLINE) {
             delete payload.classLogos[k];
+          }
+        });
+      }
+      if (payload.tierLogos && typeof payload.tierLogos === 'object') {
+        Object.keys(payload.tierLogos).forEach(k => {
+          const v = payload.tierLogos[k];
+          if (typeof v === 'string' && v.startsWith('data:') && v.length > MAX_INLINE) {
+            delete payload.tierLogos[k];
           }
         });
       }
@@ -5913,6 +5922,35 @@ create policy "Allow anon read/write state" on public.spenmamba_state
       return { ...level, stars, step };
     }
 
+    // Daftar 9 slot logo tier yang dapat diedit Admin
+    const TIER_LOGO_SLOTS = [
+      { key: 'rookie', label: 'Rookie', baseKey: 'rookie', badge: '0–25 / 0–50 pts' },
+      { key: 'pro', label: 'Pro', baseKey: 'pro', badge: '26–50 / 51–100 pts' },
+      { key: 'elite', label: 'Elite', baseKey: 'elite', badge: '51–75 / 101–150 pts' },
+      { key: 'legend', label: 'Legend', baseKey: 'legend', badge: '76–100 / 151–200 pts' },
+      { key: 'champion_1', label: 'Champion ★1', baseKey: 'champion', badge: 'Bintang 1' },
+      { key: 'champion_2', label: 'Champion ★2', baseKey: 'champion', badge: 'Bintang 2' },
+      { key: 'champion_3', label: 'Champion ★3', baseKey: 'champion', badge: 'Bintang 3' },
+      { key: 'champion_4', label: 'Champion ★4', baseKey: 'champion', badge: 'Bintang 4' },
+      { key: 'champion_5', label: 'Champion ★5', baseKey: 'champion', badge: 'Bintang 5' }
+    ];
+
+    function getTierLogoUrl(slotKey) {
+      if (!state.tierLogos || typeof state.tierLogos !== 'object') return '';
+      return state.tierLogos[slotKey] || '';
+    }
+
+    function getTierLogoHtml(baseKey, stars = 0, size = 76) {
+      const slotKey = (baseKey === 'champion' && stars >= 1 && stars <= 5)
+        ? `champion_${stars}`
+        : baseKey;
+      const customUrl = getTierLogoUrl(slotKey) || (baseKey === 'champion' ? getTierLogoUrl('champion') : '');
+      if (customUrl) {
+        return `<img src="${customUrl}" alt="${slotKey}" style="width:${size}px;height:${size}px" class="object-contain rounded-lg shrink-0 drop-shadow-[0_4px_12px_rgba(250,204,21,0.35)]" />`;
+      }
+      return getTierLogoSvg(baseKey, size);
+    }
+
     function renderTierBadgeHtml(pts, isClass = false) {
       const t = getTierForPoints(pts, isClass);
       const starsHtml = t.stars > 0
@@ -5920,10 +5958,90 @@ create policy "Allow anon read/write state" on public.spenmamba_state
         : '';
       return `
         <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-black uppercase ${t.badgeClass}">
-          ${getTierLogoSvg(t.key, 18)}
+          ${getTierLogoHtml(t.key, t.stars, 20)}
           <span>${t.label}${starsHtml}</span>
         </span>
       `;
+    }
+
+    function openEditTierLogosModal() {
+      if (state.currentRole !== 'admin') return;
+      openModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div>
+              <h3 class="font-black text-white text-sm"><i class="fa-solid fa-shield-halved text-amber-400 mr-2"></i>Edit Semua Logo Tier (Rookie – Champion ★5)</h3>
+              <p class="text-[11px] text-slate-400 mt-0.5">Upload gambar PNG/JPG transparan untuk mengganti ikon SVG default pada kartu & badge tabel.</p>
+            </div>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 max-h-[60vh] overflow-y-auto pr-1">
+            ${TIER_LOGO_SLOTS.map(slot => {
+              const curUrl = getTierLogoUrl(slot.key);
+              return `
+                <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-3 flex flex-col items-center text-center gap-2">
+                  <div id="tier-preview-${slot.key}" class="w-16 h-16 rounded-xl bg-slate-950 border border-slate-700/80 flex items-center justify-center overflow-hidden p-1">
+                    ${curUrl ? `<img src="${curUrl}" alt="${slot.label}" class="w-full h-full object-contain" />` : getTierLogoSvg(slot.baseKey, 52)}
+                  </div>
+                  <div>
+                    <p class="text-xs font-black text-white">${slot.label}</p>
+                    <p class="text-[10px] text-slate-400">${slot.badge}</p>
+                  </div>
+                  <div class="flex items-center gap-1.5 w-full">
+                    <label class="flex-1 cursor-pointer px-2 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-white text-[10px] font-bold text-center">
+                      <i class="fa-solid fa-upload mr-1"></i>Upload
+                      <input type="file" accept="image/*" class="hidden" onchange="handleTierLogoUpload(event, '${slot.key}', '${slot.baseKey}')" />
+                    </label>
+                    <button type="button" onclick="resetSingleTierLogo('${slot.key}', '${slot.baseKey}')" class="px-2 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/35 text-rose-300 text-[10px] font-bold" title="Reset ke SVG Default">
+                      <i class="fa-solid fa-rotate-left"></i>
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+          <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+            <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black">Selesai & Tutup</button>
+          </div>
+        </div>
+      `);
+    }
+
+    async function handleTierLogoUpload(event, slotKey, baseKey) {
+      if (state.currentRole !== 'admin') return;
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async function (e) {
+        if (!state.tierLogos) state.tierLogos = {};
+        const compressed = await compressImageDataUrl(e.target.result, 256, 0.82);
+        state.tierLogos[slotKey] = compressed;
+        const preview = document.getElementById(`tier-preview-${slotKey}`);
+        if (preview) {
+          preview.innerHTML = `<img src="${compressed}" alt="${slotKey}" class="w-full h-full object-contain" />`;
+        }
+        saveLocalStateBackup();
+        schedulePushToSupabase();
+        showToast(`Logo tier "${slotKey}" berhasil diperbarui!`, 'success');
+        renderAll(false);
+      };
+      reader.readAsDataURL(file);
+      event.target.value = '';
+    }
+
+    function resetSingleTierLogo(slotKey, baseKey) {
+      if (state.currentRole !== 'admin') return;
+      if (state.tierLogos && state.tierLogos[slotKey]) {
+        delete state.tierLogos[slotKey];
+      }
+      const preview = document.getElementById(`tier-preview-${slotKey}`);
+      if (preview) {
+        preview.innerHTML = getTierLogoSvg(baseKey, 52);
+      }
+      saveLocalStateBackup();
+      schedulePushToSupabase();
+      showToast(`Logo tier "${slotKey}" dikembalikan ke SVG default.`, 'info');
+      renderAll(false);
     }
 
     function renderTier() {
@@ -6009,12 +6127,20 @@ create policy "Allow anon read/write state" on public.spenmamba_state
                 const end = isClassTab ? (start + 19) : (start + 9);
                 const rangeLabel = stNum === 5 ? `${start}+ Poin` : `${start}–${end} Poin`;
                 return `
-                  <div class="px-2.5 py-1.5 rounded-xl bg-slate-900/90 border ${stNum === 5 ? 'border-amber-400/60 bg-amber-500/10' : 'border-slate-700/80'} text-[10px]">
-                    <p class="font-black ${stNum === 5 ? 'text-amber-300' : 'text-sky-300'}">★${stNum} (Bintang ${stNum})</p>
-                    <p class="text-slate-400 font-semibold">${rangeLabel}</p>
+                  <div class="px-2.5 py-1.5 rounded-xl bg-slate-900/90 border ${stNum === 5 ? 'border-amber-400/60 bg-amber-500/10' : 'border-slate-700/80'} text-[10px] flex items-center gap-2">
+                    <div class="shrink-0">${getTierLogoHtml('champion', stNum, 28)}</div>
+                    <div>
+                      <p class="font-black ${stNum === 5 ? 'text-amber-300' : 'text-sky-300'}">★${stNum} (Bintang ${stNum})</p>
+                      <p class="text-slate-400 font-semibold">${rangeLabel}</p>
+                    </div>
                   </div>
                 `;
               }).join('')}
+              ${state.currentRole === 'admin' ? `
+                <button onclick="openEditTierLogosModal()" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-black shadow-lg shrink-0">
+                  <i class="fa-solid fa-pen-to-square mr-1"></i>Edit Logo Tier
+                </button>
+              ` : ''}
             </div>
           </div>
 
@@ -6046,7 +6172,7 @@ create policy "Allow anon read/write state" on public.spenmamba_state
               return `
                 <button onclick="tierSelectedKey='${isSelected ? 'all' : t.key}';renderAll(false)" class="relative rounded-2xl p-4 border text-center transition-all duration-200 flex flex-col items-center justify-between gap-2 ${isSelected ? t.activeClass : `${t.bgClass} ${t.borderClass}`}">
                   ${isSelected ? `<span class="absolute top-2.5 right-2.5 w-5 h-5 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-[10px] font-black shadow"><i class="fa-solid fa-check"></i></span>` : ''}
-                  <div class="my-1">${getTierLogoSvg(t.key, 78)}</div>
+                  <div class="my-1">${getTierLogoHtml(t.key, t.key === 'champion' ? 5 : 0, 78)}</div>
                   <div>
                     <p class="text-sm font-black tracking-wide text-white">${t.label}</p>
                     <p class="text-[11px] text-slate-300 font-semibold">${isClassTab ? t.classRangeText : t.rangeText}</p>
