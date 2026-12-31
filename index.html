@@ -408,34 +408,37 @@
 
 
     // Kompres gambar Base64 agar payload Supabase tetap ringan & cepat sinkron
-    function compressImageDataUrl(dataUrl, maxDim = 480, quality = 0.72) {
-      return new Promise((resolve) => {
-        if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
-          resolve(dataUrl || '');
-          return;
-        }
-        const img = new Image();
-        img.onload = () => {
-          try {
-            let w = img.width, h = img.height;
-            if (w > maxDim || h > maxDim) {
-              if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
-              else { w = Math.round((w * maxDim) / h); h = maxDim; }
-            }
-            const canvas = document.createElement('canvas');
-            canvas.width = w;
-            canvas.height = h;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, w, h);
-            resolve(canvas.toDataURL('image/jpeg', quality));
-          } catch (e) {
-            resolve(dataUrl);
-          }
-        };
-        img.onerror = () => resolve(dataUrl);
-        img.src = dataUrl;
-      });
+function compressImageDataUrl(dataUrl, maxDim = 480, quality = 0.85) {
+  return new Promise((resolve) => {
+    if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+      resolve(dataUrl || '');
+      return;
     }
+    const isPng = dataUrl.startsWith('data:image/png') || dataUrl.startsWith('data:image/webp');
+    const img = new Image();
+    img.onload = () => {
+      try {
+        let w = img.width, h = img.height;
+        if (w > maxDim || h > maxDim) {
+          if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+          else { w = Math.round((w * maxDim) / h); h = maxDim; }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(isPng ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', quality));
+      } catch (e) {
+        resolve(dataUrl);
+      }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+    
 
     async function uploadImageToSupabaseStorage(dataUrl, folder = 'avatars') {
       const client = sbClient || initSupabaseClient();
@@ -5168,41 +5171,104 @@ create policy "Allow anon read/write state" on public.spenmamba_state
       `;
     }
 
-    function renderProfile() {
-      if (state.currentRole !== 'student' || !state.currentUser) {
-        return placeholderPanel('Profil Siswa', 'Silakan Login sebagai Siswa untuk melihat dan memperbarui profil pribadi.');
-      }
-      const u = getUser(state.currentUser.id) || state.currentUser;
-      const st = calcStudentStats(u, false);
-      return `
-        <div class="glass-panel rounded-2xl p-5 max-w-2xl space-y-4">
-          <div class="flex items-center gap-4">
-            <div class="w-16 h-16 rounded-2xl bg-slate-800 border border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
-              ${u.photo ? `<img src="${u.photo}" alt="Foto" class="w-full h-full object-cover" />` : `<i class="fa-solid fa-user-graduate text-2xl text-sky-300"></i>`}
+    let profileTargetStudentId = null;
+
+function renderProfile() {
+  const role = state.currentRole;
+  if (role === 'guest' || !state.currentUser) {
+    return placeholderPanel(
+      'Profil Terkunci',
+      'Menu Profil hanya dapat diakses setelah Login sebagai Siswa atau Admin.'
+    );
+  }
+
+  const students = state.users.filter(u => u.role === 'student');
+  const defaultUser = role === 'student'
+    ? (getUser(state.currentUser.id) || state.currentUser)
+    : (students[0] || state.currentUser);
+
+  const targetUser = getUser(profileTargetStudentId) || defaultUser;
+  const isOwnStudentProfile = role === 'student' && targetUser.id === state.currentUser.id;
+  const stEvent = calcStudentStats(targetUser, false);
+  const stAll = calcStudentStats(targetUser, true);
+  const tier = getTierForPoints(stAll.totalPts, false);
+  const compBreakdown = getStudentCompBreakdown(targetUser);
+  const studentMatches = state.matches.filter(m => m.p1 === targetUser.id || m.p2 === targetUser.id);
+
+  return `
+    <div class="space-y-4 max-w-5xl">
+      <!-- Dropdown Pilih Siswa (Tampil untuk Siswa & Admin) -->
+      <div class="glass-panel rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 border border-amber-400/30">
+        <span class="text-xs font-bold text-amber-300">
+          <i class="fa-solid ${role === 'admin' ? 'fa-user-shield' : 'fa-users'} mr-1"></i>
+          Pilih Profil Siswa
+        </span>
+        <select onchange="profileTargetStudentId=this.value;renderAll(false)" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white">
+          ${students.map(s => `<option value="${s.id}" ${s.id === targetUser.id ? 'selected' : ''}>${s.name} (${s.kelas})</option>`).join('')}
+        </select>
+      </div>
+
+      <!-- Header Profil + Logo Tier -->
+      <div class="glass-panel rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-slate-700/80">
+        <div class="flex items-center gap-4">
+          ${getParticipantAvatar(targetUser.id, 'w-16 h-16')}
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 class="text-lg font-black text-white">${targetUser.name}</h3>
+              ${renderTierBadgeHtml(stAll.totalPts, false)}
             </div>
-            <div>
-              <h3 class="text-base font-black text-white">${u.name}</h3>
-              <p class="text-xs text-slate-400">Kelas ${u.kelas} • Angkatan ${u.angkatan || '-'} • ${st.totalPts} PTS</p>
-            </div>
-          </div>
-          <div class="grid grid-cols-1 gap-3 text-xs">
-            <label class="space-y-1">
-              <span class="text-slate-400">Motto Pribadi</span>
-              <input id="prof-motto" value="${u.motto || ''}" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
-            </label>
-            <label class="space-y-1">
-              <span class="text-slate-400">Bio Singkat</span>
-              <textarea id="prof-bio" rows="3" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white">${u.bio || ''}</textarea>
-            </label>
-          </div>
-          <div class="flex flex-wrap gap-2">
-            <button onclick="saveSelfProfile()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Simpan Profil</button>
-            <button onclick="openChangePasswordModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold">Ganti Sandi</button>
+            <p class="text-xs text-slate-400">Kelas ${targetUser.kelas} • Angkatan ${targetUser.angkatan || '-'}</p>
+            ${targetUser.motto ? `<p class="text-xs text-amber-300 italic mt-1">"${targetUser.motto}"</p>` : ''}
           </div>
         </div>
-      `;
-    }
+        <div class="flex items-center gap-3 bg-slate-950/70 border border-slate-800 rounded-2xl px-4 py-2.5">
+          ${getTierLogoHtml(tier.key, tier.stars, 64)}
+          <div class="text-right">
+            <p class="text-[10px] uppercase font-bold text-slate-400">Tier Saat Ini</p>
+            <p class="text-sm font-black text-white">${tier.label}${tier.stars ? ' ★' + tier.stars : ''}</p>
+            <p class="text-xs font-black text-amber-300">${stAll.totalPts} PTS (All Time)</p>
+          </div>
+        </div>
+      </div>
 
+      <!-- Ringkasan Prestasi -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="glass-panel rounded-2xl p-3.5"><p class="text-[10px] text-slate-400 uppercase">Poin Event</p><p class="text-xl font-black text-amber-300">${stEvent.totalPts}</p></div>
+        <div class="glass-panel rounded-2xl p-3.5"><p class="text-[10px] text-slate-400 uppercase">Menang</p><p class="text-xl font-black text-emerald-300">${stAll.wins}</p></div>
+        <div class="glass-panel rounded-2xl p-3.5"><p class="text-[10px] text-slate-400 uppercase">Poin Juri</p><p class="text-xl font-black text-sky-300">${stAll.juryPts}</p></div>
+        <div class="glass-panel rounded-2xl p-3.5"><p class="text-[10px] text-slate-400 uppercase">Vote / Tebak</p><p class="text-xl font-black text-purple-300">${stAll.votePts} / ${stAll.guessTotalPts}</p></div>
+      </div>
+
+      <!-- Rincian Prestasi & Pertandingan -->
+      <div class="glass-panel rounded-2xl p-4 space-y-3">
+        <h4 class="text-sm font-black text-white"><i class="fa-solid fa-medal text-amber-400 mr-2"></i>Prestasi per Cabang Lomba</h4>
+        ${renderCompBadgesHtml(compBreakdown)}
+        <div class="divide-y divide-slate-800 text-xs pt-2">
+          ${studentMatches.length === 0 ? `<p class="text-slate-400 py-2">Belum ada catatan pertandingan.</p>` : studentMatches.map(m => `
+            <div class="py-2 flex items-center justify-between gap-2">
+              <span class="text-white font-semibold">${getCompById(m.compId)?.name || m.compId} — ${m.title}</span>
+              <span class="text-amber-300 font-black">${getParticipantLabel(m.p1)} ${m.s1} - ${m.s2} ${getParticipantLabel(m.p2)} (${m.status})</span>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
+      <!-- Form Edit (Hanya tampil jika siswa membuka profil sendiri) -->
+      ${isOwnStudentProfile ? `
+        <div class="glass-panel rounded-2xl p-4 space-y-3">
+          <h4 class="text-sm font-black text-white">Edit Bio & Motto Saya</h4>
+          <input id="prof-motto" value="${targetUser.motto || ''}" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white" />
+          <textarea id="prof-bio" rows="3" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white">${targetUser.bio || ''}</textarea>
+          <div class="flex gap-2">
+            <button onclick="saveSelfProfile()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Simpan Profil</button>
+            <button onclick="openChangePasswordModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-amber-300 text-xs font-bold">Ganti Sandi</button>
+          </div>
+        </div>
+      ` : ''}
+    </div>
+  `;
+}
+    
     function saveSelfProfile() {
       if (!state.currentUser) return;
       const u = getUser(state.currentUser.id);
@@ -5940,7 +6006,7 @@ create policy "Allow anon read/write state" on public.spenmamba_state
       return state.tierLogos[slotKey] || '';
     }
 
-    function getTierLogoHtml(baseKey, stars = 0, size = 76) {
+    function getTierLogoHtml(baseKey, stars = 0, size = 104) {
       const slotKey = (baseKey === 'champion' && stars >= 1 && stars <= 5)
         ? `champion_${stars}`
         : baseKey;
