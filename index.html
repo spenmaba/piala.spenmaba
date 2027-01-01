@@ -46,6 +46,46 @@
     ::-webkit-scrollbar-track { background: #0f172a; }
     ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
     ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    /* Efek Berkilau untuk Logo Tier (Menu Tier, Tier Badge, & Profil) */
+    .logo-shine {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      border-radius: 0.75rem;
+      isolation: isolate;
+    }
+    .logo-shine::after {
+      content: "";
+      position: absolute;
+      inset: -40%;
+      background: linear-gradient(
+        115deg,
+        transparent 32%,
+        rgba(255, 255, 255, 0.08) 42%,
+        rgba(254, 240, 138, 0.55) 50%,
+        rgba(255, 255, 255, 0.08) 58%,
+        transparent 68%
+      );
+      transform: translateX(-120%) rotate(12deg);
+      animation: spenmamba-shine 3.2s infinite ease-in-out;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .logo-shine-sm::after {
+      animation-duration: 2.8s;
+    }
+    .logo-shine > img,
+    .logo-shine > svg {
+      position: relative;
+      z-index: 1;
+    }
+    @keyframes spenmamba-shine {
+      0% { transform: translateX(-120%) rotate(12deg); }
+      45%, 100% { transform: translateX(120%) rotate(12deg); }
+    }
   </style>
 </head>
 <body class="min-h-screen antialiased">
@@ -6011,10 +6051,11 @@ function renderProfile() {
         ? `champion_${stars}`
         : baseKey;
       const customUrl = getTierLogoUrl(slotKey) || (baseKey === 'champion' ? getTierLogoUrl('champion') : '');
-      if (customUrl) {
-        return `<img src="${customUrl}" alt="${slotKey}" style="width:${size}px;height:${size}px" class="object-contain rounded-lg shrink-0 drop-shadow-[0_4px_12px_rgba(250,204,21,0.35)]" />`;
-      }
-      return getTierLogoSvg(baseKey, size);
+      const shineClass = size <= 32 ? 'logo-shine logo-shine-sm' : 'logo-shine';
+      const inner = customUrl
+        ? `<img src="${customUrl}" alt="${slotKey}" style="width:${size}px;height:${size}px" class="object-contain rounded-lg shrink-0 drop-shadow-[0_4px_12px_rgba(250,204,21,0.35)]" />`
+        : getTierLogoSvg(baseKey, size);
+      return `<span class="${shineClass} shrink-0" style="width:${size}px;height:${size}px">${inner}</span>`;
     }
 
     function renderTierBadgeHtml(pts, isClass = false) {
